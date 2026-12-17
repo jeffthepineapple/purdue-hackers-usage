@@ -128,7 +128,7 @@ function showSignedOut() {
   els.nav.hidden = false;
   els.who.hidden = true;
   els.live.hidden = true;
-  document.title = 'Purdue Hackers Usage';
+  document.title = 'Token Tracker for Purdue Hackers (Unofficial)';
 }
 
 async function showSignedIn(me) {

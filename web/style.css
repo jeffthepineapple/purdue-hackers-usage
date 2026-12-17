@@ -96,6 +96,7 @@ a { color: var(--link); }
 .bar-right { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font: 600 15px var(--sans); white-space: nowrap; min-height: 44px; }
 .brand:hover { text-decoration: underline; }
+.brand .tag { font: 600 10px/1.4 var(--mono); text-transform: uppercase; letter-spacing: .06em; border: 1px solid currentColor; padding: 1px 5px; }
 .top-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 clamp(10px, 3vw, 28px); }
 .top-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg); text-decoration: none; font-size: 14px; }
 .top-nav a:hover { text-decoration: underline; }
