@@ -33,12 +33,14 @@
       </a>
       <div class="bar-right">
         <nav id="top-nav" class="top-nav" aria-label="Main navigation" hidden>
+          <a href="#leaderboard">Leaderboard</a>
           <a href="#install-h">Install</a>
           <a href="#privacy-h">What is collected</a>
           <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
         </nav>
         <p id="live" class="live" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="live-text">Connecting</span></p>
         <div id="who" class="who" hidden>
+          <a class="btn small" href="/?view=profile">Your profile</a>
           <span id="who-name" class="who-name"></span>
           <button id="logout" class="btn small" type="button">Sign out</button>
         </div>
@@ -51,10 +53,13 @@
     <p id="boot" class="muted">Loading…</p>
 
     <section id="signed-out" class="landing" aria-labelledby="so-title" hidden>
-      <div class="hero">
-        <h1 id="so-title">Coding agent <br>token usage<span>.</span></h1>
-        <p class="lede">Counts tokens from Codex, Claude Code, OMP and Pi on your machine and shows them live. Prompts and replies stay local.</p>
-        <p><a class="btn primary arrow" href="/auth/login"><svg viewBox="0 0 3 3" width="18" height="18" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v1H1zM2 1h1v1H2zM0 2h3v1H0z"/></svg>Sign in with ID<span aria-hidden="true">→</span></a></p>
+      <div class="public-hero">
+        <div class="hero">
+          <h1 id="so-title">Coding agent<br>token usage<span>.</span></h1>
+          <p class="lede">See what the community is building with Codex, Claude Code, OMP and Pi. Prompts and replies stay local.</p>
+          <p><a id="profile-action" class="btn primary arrow" href="/auth/login">Sign in with ID<span aria-hidden="true">→</span></a></p>
+        </div>
+        <div id="public-board"></div>
       </div>
 
       <section class="frame dark" aria-labelledby="install-h">
@@ -97,6 +102,7 @@
     </section>
 
     <div id="dash" hidden>
+      <p><a href="/">← Public board</a></p>
       <div class="toolbar">
         <h1>Your usage</h1>
         <div id="ranges" class="seg-group" role="group" aria-label="Time range">
@@ -210,22 +216,32 @@
       </section>
     </div>
 
-    <section id="leaderboard" class="panel" aria-labelledby="lb-h" hidden>
+    <section id="leaderboard" class="panel leaderboard" aria-labelledby="lb-h">
       <div class="panel-head">
-        <h2 id="lb-h">Leaderboard</h2>
+        <div>
+          <h2 id="lb-h">Leaderboard</h2>
+          <p class="fine" id="lb-status" role="status">Loading leaderboard…</p>
+        </div>
         <div class="seg-group" role="group" aria-label="Leaderboard range" id="lb-ranges">
           <button type="button" data-range="7d" aria-pressed="false">7d</button>
           <button type="button" data-range="30d" aria-pressed="true">30d</button>
           <button type="button" data-range="all" aria-pressed="false">All</button>
         </div>
       </div>
+      <div class="leaderboard-stats" aria-label="Leaderboard totals">
+        <div><span>Ranked participants</span><strong id="lb-participants">—</strong></div>
+        <div><span>Ranked tokens</span><strong id="lb-total">—</strong></div>
+        <div><span>Input tokens</span><strong id="lb-input">—</strong></div>
+        <div><span>Output tokens</span><strong id="lb-output">—</strong></div>
+      </div>
+      <div class="leaderboard-subhead"><span>Public rankings</span><span>Refreshes every 5 minutes</span></div>
       <div class="scroll" tabindex="0" role="region" aria-label="Leaderboard table">
         <table>
           <thead><tr><th scope="col" class="num">#</th><th scope="col">Handle</th><th scope="col" class="num">Total</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th></tr></thead>
           <tbody id="lb-rows"></tbody>
         </table>
       </div>
-      <p class="fine">Opt-in. Counts are self-reported by each person's collector and are not verified.</p>
+      <p class="fine">Top 100 opted-in participants. Counts are self-reported and not verified. Totals include input, output, and cache tokens.</p>
     </section>
   </main>
 

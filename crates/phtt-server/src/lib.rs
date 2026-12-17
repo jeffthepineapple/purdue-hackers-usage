@@ -108,7 +108,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/device", delete(collector::delete_device))
         .route("/api/me", get(dashboard::me).patch(dashboard::update_me).delete(dashboard::delete_me))
         .route("/api/devices", get(dashboard::devices))
-        .route("/api/devices/{id}", delete(dashboard::delete_device))
+        .route("/api/devices/{id}", delete(dashboard::delete_device).patch(dashboard::update_device))
         .route("/api/stream", get(dashboard::stream))
         .route("/api/stats", get(stats::stats))
         .route("/api/leaderboard", get(stats::leaderboard))

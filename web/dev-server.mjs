@@ -240,6 +240,14 @@ async function handle(req, res) {
     }
     if (path === '/api/devices' && req.method === 'GET') return json(res, 200, { devices: scenario === 'empty' ? [] : scenario === 'nodata' ? [{ ...devices[0], sources: [] }] : devices });
     const m = /^\/api\/devices\/([^/]+)$/.exec(path);
+    if (m && req.method === 'PATCH') {
+      const dev = devices.find((d) => d.id === decodeURIComponent(m[1]));
+      if (!dev) return json(res, 404, { error: 'not found' });
+      const body = await readBody(req);
+      if (typeof body.nickname !== 'string' || [...body.nickname.trim()].length > 80 || /[\x00-\x1f\x7f-\x9f]/.test(body.nickname.trim())) return json(res, 400, { error: 'invalid nickname' });
+      dev.nickname = body.nickname.trim() || null;
+      return json(res, 204);
+    }
     if (m && req.method === 'DELETE') {
       const dev = devices.find((d) => d.id === m[1]);
       if (!dev) return json(res, 404, { error: 'no such device' });

@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT, handle TEXT UNI
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, user_id TEXT REFERENCES users ON DELETE CASCADE,
     name TEXT, platform TEXT, cli_version TEXT, token_hash TEXT UNIQUE, created_ms INTEGER,
     last_seen_ms INTEGER, revoked INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS device_nicknames(device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+    nickname TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS usage(device_id TEXT REFERENCES devices ON DELETE CASCADE, event_id TEXT,
     ts_ms INTEGER, agent TEXT, host TEXT, provider TEXT, model TEXT, input INTEGER, output INTEGER,
     cache_read INTEGER, cache_write INTEGER, reasoning INTEGER, PRIMARY KEY (device_id, event_id));

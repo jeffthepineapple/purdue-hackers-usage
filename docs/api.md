@@ -103,11 +103,16 @@ JSON `null`.
 `GET /api/devices`
 ```json
 { "devices": [ {
-  "id": "dev_...", "name": "dill-laptop", "platform": "linux", "cli_version": "0.1.0",
+  "id": "dev_...", "name": "dill-laptop", "nickname": null, "platform": "linux", "cli_version": "0.1.0",
   "created_ms": 0, "last_seen_ms": 0, "revoked": false,
   "sources": [ { "agent": "codex", "state": "active", "last_event_ms": 0, "detail": null } ]
 } ] }
 ```
+`PATCH /api/devices/{id}` sets a private device nickname with `{"nickname":"My laptop"}`.
+Nicknames have at most 80 characters and cannot contain control characters. An empty or
+whitespace-only nickname clears it and restores the reported device name. Returns 204.
+Only the device owner can change it.
+
 `DELETE /api/devices/{id}` revokes the device (its token stops working) and keeps its usage. 204.
 `DELETE /api/devices/{id}?purge=1` also deletes that device's usage rows. 204.
 
@@ -129,6 +134,7 @@ Counts are self-reported by each collector and the dashboard says so.
 users(id TEXT PRIMARY KEY, name TEXT, handle TEXT UNIQUE, public INTEGER NOT NULL DEFAULT 0, created_ms INTEGER)
 devices(id TEXT PRIMARY KEY, user_id TEXT REFERENCES users ON DELETE CASCADE, name TEXT, platform TEXT,
         cli_version TEXT, token_hash TEXT UNIQUE, created_ms INTEGER, last_seen_ms INTEGER, revoked INTEGER DEFAULT 0)
+device_nicknames(device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE, nickname TEXT NOT NULL)
 usage(device_id TEXT REFERENCES devices ON DELETE CASCADE, event_id TEXT, ts_ms INTEGER, agent TEXT,
       host TEXT, provider TEXT, model TEXT, input INTEGER, output INTEGER, cache_read INTEGER,
       cache_write INTEGER, reasoning INTEGER, PRIMARY KEY (device_id, event_id))

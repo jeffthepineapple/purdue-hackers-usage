@@ -5,6 +5,7 @@ import { agentName, compact, dayLabel, exact, fmtUsd, relTime, rowTotal, utcDay 
 import { estimateCost } from './pricing.js';
 
 const BASE = location.origin;
+const PROFILE_VIEW = new URLSearchParams(location.search).get('view') === 'profile';
 const INSTALLS = [
   ['macOS and Linux', `curl --proto '=https' --tlsv1.2 -LsSf ${BASE}/install.sh | sh`],
   ['Windows (PowerShell)', `irm ${BASE}/install.ps1 | iex`],
@@ -28,6 +29,7 @@ const state = {
   timers: {},
 };
 let statsSeq = 0;
+let leaderboardSeq = 0;
 
 const els = {
   boot: $('#boot'),
@@ -128,21 +130,27 @@ function showSignedOut() {
   els.nav.hidden = false;
   els.who.hidden = true;
   els.live.hidden = true;
+  $('#profile-action').href = '/auth/login';
+  $('#profile-action').firstChild.textContent = 'Sign in with ID';
   document.title = 'Token Tracker for Purdue Hackers (Unofficial)';
 }
 
 async function showSignedIn(me) {
   state.me = me;
   els.boot.hidden = true;
-  els.signedOut.hidden = true;
-  els.dash.hidden = false;
-  els.nav.hidden = true;
+  els.signedOut.hidden = PROFILE_VIEW;
+  els.dash.hidden = !PROFILE_VIEW;
+  els.nav.hidden = PROFILE_VIEW;
   els.who.hidden = false;
+  $('#profile-action').href = '/?view=profile';
+  $('#profile-action').firstChild.textContent = 'View your profile';
   els.whoName.textContent = me.user.name || me.user.handle || 'You';
   $('#set-public').checked = !!me.user.public;
   $('#set-handle').value = me.user.handle ?? '';
-  await Promise.all([loadStats(), loadDevices()]);
-  startLive();
+  if (PROFILE_VIEW) {
+    await Promise.all([loadStats(), loadDevices()]);
+    startLive();
+  }
 }
 
 function onAuthLost(err) {
@@ -468,10 +476,32 @@ function renderDevices() {
   $('#devices-empty').hidden = devices.length > 0;
   $('#devices').replaceChildren(
     ...devices.map((d) => {
+      const name = d.nickname || d.name || 'Unnamed device';
+      const input = h('input', { type: 'text', maxlength: 80, value: d.nickname || '', 'aria-label': `Nickname for ${name}`, placeholder: 'Use reported hostname' });
+      const form = h('form', { class: 'device-nickname', hidden: true },
+        h('label', {}, 'Device nickname', input),
+        h('p', { class: 'fine' }, 'Leave empty to use the reported hostname.'),
+        h('button', { class: 'btn small', type: 'submit' }, 'Save'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { form.hidden = true; } }, 'Cancel'),
+        h('p', { class: 'error', role: 'alert' }),
+      );
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const save = form.querySelector('[type=submit]');
+        save.disabled = true;
+        try {
+          await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: 'PATCH', body: { nickname: input.value } });
+          await loadDevices();
+        } catch (err) {
+          if (!onAuthLost(err)) form.querySelector('.error').textContent = `Could not save nickname: ${err.message}`;
+          save.disabled = false;
+        }
+      });
+      const rename = h('button', { class: 'btn small', type: 'button', 'aria-label': `Edit nickname for ${name}`, onclick: () => { form.hidden = false; input.focus(); } }, 'Edit name');
       const revoke = h('button', { class: 'btn small', type: 'button', disabled: d.revoked }, d.revoked ? 'Revoked' : 'Revoke');
-      revoke.setAttribute('aria-label', `Revoke ${d.name}`);
+      revoke.setAttribute('aria-label', `Revoke ${name}`);
       revoke.addEventListener('click', () => deviceAction(d, false));
-      const purge = h('button', { class: 'btn small danger-btn', type: 'button', 'aria-label': `Purge usage data of ${d.name}` }, 'Purge data');
+      const purge = h('button', { class: 'btn small danger-btn', type: 'button', 'aria-label': `Purge usage data of ${name}` }, 'Purge data');
       purge.addEventListener('click', () => deviceAction(d, true));
       return h(
         'li',
@@ -479,11 +509,13 @@ function renderDevices() {
         h(
           'div',
           {},
-          h('h3', {}, d.name, ' ', d.revoked ? h('span', { class: 'badge st-revoked' }, 'revoked') : null),
+          h('h3', {}, name, ' ', d.revoked ? h('span', { class: 'badge st-revoked' }, 'revoked') : null),
+          d.nickname && d.name ? h('p', { class: 'meta' }, `Reported hostname: ${d.name}`) : null,
           h('p', { class: 'meta' }, `${d.platform} · collector ${d.cli_version} · last seen `, h('time', { 'data-id': d.id }, relTime(d.last_seen_ms))),
-          h('ul', { class: 'sources', 'aria-label': `Sources on ${d.name}` }, d.sources?.length ? d.sources.map(sourceBadge) : h('li', { class: 'badge st-none' }, 'no sources reported')),
+          h('ul', { class: 'sources', 'aria-label': `Sources on ${name}` }, d.sources?.length ? d.sources.map(sourceBadge) : h('li', { class: 'badge st-none' }, 'no sources reported')),
+          form,
         ),
-        h('div', { class: 'actions' }, revoke, purge),
+        h('div', { class: 'actions' }, rename, revoke, purge),
       );
     }),
   );
@@ -497,10 +529,11 @@ function tickTimes() {
 }
 
 async function deviceAction(d, purge) {
+  const name = d.nickname || d.name || 'Unnamed device';
   const ok = await confirmDialog(
     purge
-      ? { title: `Purge data from ${d.name}?`, body: 'This revokes the device and permanently deletes every usage record it sent. Your totals will drop.', confirmLabel: 'Revoke and purge' }
-      : { title: `Revoke ${d.name}?`, body: 'Its collector stops working immediately. Usage it already sent stays in your totals.', confirmLabel: 'Revoke device' },
+      ? { title: `Purge data from ${name}?`, body: 'This revokes the device and permanently deletes every usage record it sent. Your totals will drop.', confirmLabel: 'Revoke and purge' }
+      : { title: `Revoke ${name}?`, body: 'Its collector stops working immediately. Usage it already sent stays in your totals.', confirmLabel: 'Revoke device' },
   );
   if (!ok) return;
   try {
@@ -566,10 +599,23 @@ async function logout() {
 /* ---------- leaderboard ---------- */
 
 async function loadLeaderboard() {
-  const section = $('#leaderboard');
+  const seq = ++leaderboardSeq;
+  const status = $('#lb-status');
+  status.textContent = 'Updating leaderboard…';
   try {
     const { entries } = await api(`/api/leaderboard?range=${state.lbRange}`);
-    section.hidden = !entries.length && state.lbRange === '30d';
+    if (seq !== leaderboardSeq) return;
+    const totals = entries.reduce((sum, entry) => ({
+      total: sum.total + entry.total,
+      input: sum.input + entry.input,
+      output: sum.output + entry.output,
+    }), { total: 0, input: 0, output: 0 });
+    for (const [id, value] of Object.entries({ participants: entries.length, ...totals })) {
+      const el = $(`#lb-${id}`);
+      el.textContent = compact(value);
+      el.title = exact(value);
+    }
+    status.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
     $('#lb-rows').replaceChildren(
       ...entries.map((e, i) =>
         h(
@@ -585,7 +631,13 @@ async function loadLeaderboard() {
     );
     if (!entries.length) $('#lb-rows').replaceChildren(h('tr', {}, h('td', { colspan: 5, class: 'unknown' }, 'No public entries in this range.')));
   } catch {
-    section.hidden = true;
+    if (seq !== leaderboardSeq) return;
+    status.textContent = 'Could not load the leaderboard. It will retry automatically.';
+    for (const id of ['participants', 'total', 'input', 'output']) {
+      $(`#lb-${id}`).textContent = '—';
+      $(`#lb-${id}`).removeAttribute('title');
+    }
+    $('#lb-rows').replaceChildren(h('tr', {}, h('td', { colspan: 5, class: 'unknown' }, 'Leaderboard unavailable.')));
   }
 }
 
@@ -628,6 +680,7 @@ function wire() {
 }
 
 async function init() {
+  $('#public-board').append($('#leaderboard'));
   fillInstalls();
   wire();
   try {

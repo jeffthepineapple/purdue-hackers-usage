@@ -143,8 +143,9 @@ pub async fn devices(
                 sources.entry(device_id).or_default().push(source);
             }
             let mut stmt = conn.prepare(
-                "SELECT id, name, platform, cli_version, created_ms, last_seen_ms, revoked
-                 FROM devices WHERE user_id = ?1 ORDER BY revoked, created_ms DESC",
+                "SELECT d.id, d.name, d.platform, d.cli_version, d.created_ms, d.last_seen_ms, d.revoked, n.nickname
+                 FROM devices d LEFT JOIN device_nicknames n ON n.device_id = d.id
+                 WHERE d.user_id = ?1 ORDER BY d.revoked, d.created_ms DESC",
             )?;
             let devices = stmt
                 .query_map([&user.user_id], |r| {
@@ -153,6 +154,7 @@ pub async fn devices(
                         "sources": sources.remove(&id).unwrap_or_default(),
                         "id": id,
                         "name": r.get::<_, Option<String>>(1)?,
+                        "nickname": r.get::<_, Option<String>>(7)?,
                         "platform": r.get::<_, Option<String>>(2)?,
                         "cli_version": r.get::<_, Option<String>>(3)?,
                         "created_ms": r.get::<_, Option<i64>>(4)?,
@@ -165,6 +167,51 @@ pub async fn devices(
         })
         .await?;
     Ok(Json(json!({ "devices": devices })))
+}
+
+#[derive(Deserialize)]
+pub struct DeviceUpdate {
+    nickname: String,
+}
+
+pub async fn update_device(
+    State(state): State<Shared>,
+    user: SessionUser,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<DeviceUpdate>,
+) -> Result<StatusCode, ApiError> {
+    let nickname = body.nickname.trim().to_owned();
+    if nickname.chars().count() > 80 || nickname.chars().any(char::is_control) {
+        return Err(ApiError::bad_request(
+            "nickname must be at most 80 characters with no control characters",
+        ));
+    }
+    state
+        .db
+        .call(move |conn| {
+            let tx = conn.transaction()?;
+            let owned: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM devices WHERE id = ?1 AND user_id = ?2)",
+                params![id, user.user_id],
+                |row| row.get(0),
+            )?;
+            if !owned {
+                return Err(ApiError::not_found());
+            }
+            if nickname.is_empty() {
+                tx.execute("DELETE FROM device_nicknames WHERE device_id = ?1", [&id])?;
+            } else {
+                tx.execute(
+                    "INSERT INTO device_nicknames(device_id, nickname) VALUES (?1, ?2)
+                 ON CONFLICT(device_id) DO UPDATE SET nickname = excluded.nickname",
+                    params![id, nickname],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `DELETE /api/devices/{id}`: revokes one of the caller's devices, optionally purging its usage.

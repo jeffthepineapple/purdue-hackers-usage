@@ -21,6 +21,68 @@ fn record(event_id: &str, ts_ms: i64, agent: &str, extra: Value) -> Value {
 }
 
 #[tokio::test]
+async fn device_nicknames_are_private_and_can_be_cleared() {
+    let s = TestServer::start().await;
+    let owner = s.login("nickname-owner").await;
+    let other = s.login("nickname-other").await;
+    let dev = s.pair("nickname-owner").await;
+    let path = format!("/api/devices/{}", dev.device_id);
+
+    let patch = |cookie: &str, nickname: Value| {
+        s.session(Method::PATCH, &path, cookie)
+            .json(&json!({ "nickname": nickname }))
+    };
+    assert_eq!(
+        patch(&other, json!("not yours"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        patch(&owner, json!("x".repeat(81)))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        patch(&owner, json!("bad\nname"))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        patch(&owner, json!("  MacBook  "))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        s.ingest(&dev.token, json!({ "records": [record("nickname-test", now_ms(), "codex", json!({ "input": 1 }))] }))
+            .await.status(),
+        StatusCode::OK
+    );
+    let devices = s.get_json("/api/devices", &owner).await;
+    assert_eq!(devices["devices"][0]["nickname"], "MacBook");
+    assert!(s.get_json("/api/devices", &other).await["devices"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        patch(&owner, json!("  ")).send().await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    assert!(s.get_json("/api/devices", &owner).await["devices"][0]["nickname"].is_null());
+}
+
+#[tokio::test]
 async fn pairing_issues_a_working_device_token() {
     let s = TestServer::start().await;
     let res = s
