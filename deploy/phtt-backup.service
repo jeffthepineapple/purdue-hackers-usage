@@ -1,0 +1,6 @@
+[Unit]
+Description=Back up token tracker database to Google Drive
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /proj/tokens/bin/phtt-backup.sh

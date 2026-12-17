@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GitHub main for token tracker updates
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+Unit=phtt-auto-deploy.service
+
+[Install]
+WantedBy=timers.target

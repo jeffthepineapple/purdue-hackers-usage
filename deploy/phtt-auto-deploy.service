@@ -1,0 +1,6 @@
+[Unit]
+Description=Update token tracker from GitHub main
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /proj/tokens/bin/phtt-auto-deploy.sh

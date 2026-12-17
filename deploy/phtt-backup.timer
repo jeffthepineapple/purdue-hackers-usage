@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up token tracker every week
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+Unit=phtt-backup.service
+
+[Install]
+WantedBy=timers.target

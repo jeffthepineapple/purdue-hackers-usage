@@ -64,7 +64,18 @@ Production runs as the `p-tokens` project account on the shared Rocky Linux 9 se
    `phtt-server`, installs it to `/proj/tokens/bin`, installs `deploy/phtt-server.service` as a user
    unit, restarts it and checks `/healthz`. The server listens on `127.0.0.1:18787` only. The
    database is `/proj/tokens/data/phtt.db`.
-4. Update with `git pull` in the checkout and run the same script again.
+4. Install `deploy/phtt-auto-deploy.sh` as `/proj/tokens/bin/phtt-auto-deploy.sh`, and install
+   `deploy/phtt-auto-deploy.service` and `deploy/phtt-auto-deploy.timer` under
+   `/proj/tokens/.config/systemd/user/`. Run `systemctl --user daemon-reload` and
+   `systemctl --user enable --now phtt-auto-deploy.timer` as `p-tokens` with
+   `XDG_RUNTIME_DIR=/run/user/30051`. The timer checks GitHub `main` approximately once per
+   minute, builds new commits, and restarts the service after a successful build. It retries
+   failed builds and leaves the old service running if the build fails. Only committed changes
+   on `main` are deployed. Inspect failures with
+   `journalctl --user -u phtt-auto-deploy.service`.
+
+   The deploy runner and timer are installed separately from the checkout. After changing
+   these three files, reinstall them and reload the user systemd daemon.
 
 The server has no managed backups. Copy the database off the machine on a schedule, as below.
 
