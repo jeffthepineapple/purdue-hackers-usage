@@ -177,7 +177,8 @@ main > * + *, #dash > * + * { margin-top: 16px; }
 .landing > * + * { margin-top: 20px; }
 .hero { padding-block: clamp(24px, 6vw, 64px) 8px; display: grid; gap: 18px; justify-items: center; text-align: center; }
 .hero h1 { font-size: clamp(38px, 9vw, 88px); line-height: 0.94; }
-.hero h1 span { background: var(--yellow); color: #000; }
+.hero h1 span { position: relative; isolation: isolate; color: #000; }
+.hero h1 span::before { content: ''; position: absolute; left: 0; bottom: 0.15em; width: 0.25em; height: 0.25em; background: var(--yellow); z-index: -1; }
 .lede { font-size: clamp(16px, 2.4vw, 20px); line-height: 1.5; max-width: 46ch; }
 .plain li { padding: 4px 0 4px 18px; position: relative; }
 .plain li::before { content: ''; position: absolute; left: 0; top: 11px; width: 8px; height: 8px; }
