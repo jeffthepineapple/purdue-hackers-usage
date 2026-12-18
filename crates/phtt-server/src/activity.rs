@@ -424,7 +424,7 @@ pub async fn my_activity(
                         .optional()?,
                     Kind::Wakatime => conn
                         .query_row(
-                            "SELECT last_ms, enabled FROM heartbeat_tokens WHERE user_id = ?1",
+                            "SELECT last_ms, enabled FROM coding_time WHERE user_id = ?1",
                             params![user.user_id],
                             |r| {
                                 Ok(json!({

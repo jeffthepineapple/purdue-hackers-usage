@@ -18,13 +18,14 @@ pub struct Env {
 impl Env {
     /// Captures the home directory and the variables adapters consult.
     pub fn from_process() -> Env {
-        const KEYS: [&str; 6] = [
+        const KEYS: [&str; 7] = [
             "CODEX_HOME",
             "CLAUDE_CONFIG_DIR",
             "PI_CODING_AGENT_DIR",
             "OMP_CODING_AGENT_DIR",
             "XDG_CONFIG_HOME",
             "APPDATA",
+            "WAKATIME_HOME",
         ];
         let home = std::env::var_os("HOME")
             .or_else(|| std::env::var_os("USERPROFILE"))

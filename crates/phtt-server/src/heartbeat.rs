@@ -1,6 +1,7 @@
 //! A WakaTime-compatible heartbeat endpoint, so editor plugins can report coding time here and
-//! never touch wakatime.com. A plugin points its `api_url` at `/api/coding` and uses a token made
-//! on the dashboard as its `api_key`.
+//! never touch wakatime.com. A plugin points its `api_url` at `/api/coding` and uses the
+//! collector's device token as its `api_key`, so there is nothing to create. The member turns it
+//! on or off on the dashboard; it is off until they do.
 //!
 //! Only the time of each heartbeat is read. Files, projects, languages, and branches in the
 //! payload are ignored and never stored. Time between two heartbeats counts as coding when the
@@ -23,8 +24,8 @@ use crate::auth::SessionUser;
 use crate::error::ApiError;
 use crate::tokens::{hash_token, random_b64};
 use crate::{now_ms, Shared};
+use phtt_core::consts::DEVICE_TOKEN_PREFIX;
 
-const TOKEN_PREFIX: &str = "phtt_wk_";
 const TIMEOUT_MS: i64 = 15 * 60_000;
 /// Heartbeats this far ahead of the server clock are clock skew, not coding.
 const FUTURE_MS: i64 = 5 * 60_000;
@@ -95,7 +96,7 @@ fn record(
     let tx = conn.transaction()?;
     let mut last: i64 = tx
         .query_row(
-            "SELECT last_ms FROM heartbeat_tokens WHERE user_id = ?1",
+            "SELECT last_ms FROM coding_time WHERE user_id = ?1",
             [user_id],
             |r| r.get(0),
         )
@@ -114,7 +115,7 @@ fn record(
         last = t;
     }
     tx.execute(
-        "UPDATE heartbeat_tokens SET last_ms = MAX(last_ms, ?2) WHERE user_id = ?1",
+        "UPDATE coding_time SET last_ms = MAX(last_ms, ?2) WHERE user_id = ?1",
         params![user_id, last],
     )?;
     let mut added = 0;
@@ -169,7 +170,7 @@ async fn authenticate_and_record(
     body: &Value,
 ) -> Result<usize, ApiError> {
     let key = presented_key(headers, query)
-        .filter(|k| k.starts_with(TOKEN_PREFIX))
+        .filter(|k| k.starts_with(DEVICE_TOKEN_PREFIX))
         .ok_or_else(|| ApiError::unauthorized("missing or invalid API key"))?;
     let times = heartbeat_times(body)?;
     let count = match body {
@@ -182,7 +183,9 @@ async fn authenticate_and_record(
         .call(move |conn| {
             let row: Option<(String, bool)> = conn
                 .query_row(
-                    "SELECT user_id, enabled FROM heartbeat_tokens WHERE token_hash = ?1",
+                    "SELECT d.user_id, COALESCE(c.enabled, 0) FROM devices d
+                     LEFT JOIN coding_time c ON c.user_id = d.user_id
+                     WHERE d.token_hash = ?1 AND d.revoked = 0",
                     [hash],
                     |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0)),
                 )
@@ -228,7 +231,7 @@ pub async fn bulk(
     Ok((StatusCode::CREATED, Json(json!({ "responses": responses }))).into_response())
 }
 
-/// `GET /api/coding`: whether the caller has a token, and when a plugin last reported.
+/// `GET /api/coding`: the plugin URL, whether recording is on, and when a plugin last reported.
 pub async fn status(
     State(state): State<Shared>,
     user: SessionUser,
@@ -239,7 +242,7 @@ pub async fn status(
         .call(move |conn| {
             Ok(conn
                 .query_row(
-                    "SELECT last_ms, enabled FROM heartbeat_tokens WHERE user_id = ?1",
+                    "SELECT last_ms, enabled FROM coding_time WHERE user_id = ?1",
                     [&user.user_id],
                     |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0)),
                 )
@@ -248,7 +251,6 @@ pub async fn status(
         .await?;
     Ok(Json(json!({
         "api_url": url,
-        "connected": row.is_some(),
         "enabled": row.is_some_and(|r| r.1),
         "last_ms": row.map(|r| r.0).filter(|l| *l > 0),
     })))
@@ -259,58 +261,19 @@ pub struct Toggle {
     enabled: bool,
 }
 
-/// `PATCH /api/coding`: pauses or resumes recording. The key keeps working and recorded days stay.
+/// `PATCH /api/coding`: turns recording on or off. Recorded days stay when it goes off.
 pub async fn set_enabled(
     State(state): State<Shared>,
     user: SessionUser,
     Json(body): Json<Toggle>,
 ) -> Result<StatusCode, ApiError> {
-    let changed = state
+    state
         .db
         .call(move |conn| {
             Ok(conn.execute(
-                "UPDATE heartbeat_tokens SET enabled = ?2 WHERE user_id = ?1",
+                "INSERT INTO coding_time(user_id, enabled) VALUES (?1, ?2)
+                 ON CONFLICT(user_id) DO UPDATE SET enabled = ?2",
                 params![user.user_id, body.enabled as i64],
-            )?)
-        })
-        .await?;
-    if changed == 0 {
-        return Err(ApiError::not_found());
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// `POST /api/coding/token`: makes or replaces the caller's token. It is shown once.
-pub async fn create_token(
-    State(state): State<Shared>,
-    user: SessionUser,
-) -> Result<Json<Value>, ApiError> {
-    let token = format!("{TOKEN_PREFIX}{}", random_b64(24));
-    let hash = hash_token(&token);
-    state
-        .db
-        .call(move |conn| {
-            Ok(conn.execute(
-                "INSERT INTO heartbeat_tokens(user_id, token_hash, last_ms) VALUES (?1, ?2, 0)
-                 ON CONFLICT(user_id) DO UPDATE SET token_hash = ?2, enabled = 1",
-                params![user.user_id, hash],
-            )?)
-        })
-        .await?;
-    Ok(Json(json!({ "token": token, "api_url": api_url(&state) })))
-}
-
-/// `DELETE /api/coding`: removes the token. Recorded days stay.
-pub async fn delete_token(
-    State(state): State<Shared>,
-    user: SessionUser,
-) -> Result<StatusCode, ApiError> {
-    state
-        .db
-        .call(move |conn| {
-            Ok(conn.execute(
-                "DELETE FROM heartbeat_tokens WHERE user_id = ?1",
-                [&user.user_id],
             )?)
         })
         .await?;
@@ -324,10 +287,10 @@ mod tests {
     fn conn() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
-            "CREATE TABLE heartbeat_tokens(user_id TEXT PRIMARY KEY, token_hash TEXT UNIQUE, last_ms INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1);
+            "CREATE TABLE coding_time(user_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, last_ms INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE activity_days(user_id TEXT, kind TEXT NOT NULL, day TEXT NOT NULL, value INTEGER NOT NULL,
                 delta INTEGER NOT NULL DEFAULT 0, updated_ms INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, kind, day));
-             INSERT INTO heartbeat_tokens(user_id, token_hash) VALUES ('u', 'h');",
+             INSERT INTO coding_time(user_id, enabled) VALUES ('u', 1);",
         )
         .unwrap();
         conn
@@ -383,19 +346,19 @@ mod tests {
         let none = KeyQuery::default();
         h.insert(
             AUTHORIZATION,
-            format!("Basic {}", STANDARD.encode("phtt_wk_x"))
+            format!("Basic {}", STANDARD.encode("phtt_dt_x"))
                 .parse()
                 .unwrap(),
         );
-        assert_eq!(presented_key(&h, &none).as_deref(), Some("phtt_wk_x"));
-        h.insert(AUTHORIZATION, "Bearer phtt_wk_y".parse().unwrap());
-        assert_eq!(presented_key(&h, &none).as_deref(), Some("phtt_wk_y"));
+        assert_eq!(presented_key(&h, &none).as_deref(), Some("phtt_dt_x"));
+        h.insert(AUTHORIZATION, "Bearer phtt_dt_y".parse().unwrap());
+        assert_eq!(presented_key(&h, &none).as_deref(), Some("phtt_dt_y"));
         let q = KeyQuery {
-            api_key: Some("phtt_wk_z".into()),
+            api_key: Some("phtt_dt_z".into()),
         };
         assert_eq!(
             presented_key(&HeaderMap::new(), &q).as_deref(),
-            Some("phtt_wk_z")
+            Some("phtt_dt_z")
         );
     }
 }

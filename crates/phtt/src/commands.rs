@@ -606,6 +606,10 @@ pub async fn uninstall(ctx: &Ctx, purge: bool, yes: bool) -> Result<()> {
             ),
         }
     }
+    let api_url = format!("{}/api/coding", ctx.server(&cfg).trim_end_matches('/'));
+    if crate::wakatime::remove(&crate::wakatime::config_path(ctx), &api_url)? {
+        println!("Editor settings removed from the WakaTime config.");
+    }
     if Credentials::delete(&ctx.paths)? {
         println!("Credentials deleted.");
     }

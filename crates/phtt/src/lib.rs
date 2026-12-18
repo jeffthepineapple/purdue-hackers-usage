@@ -14,6 +14,7 @@ pub mod setup;
 pub mod store;
 pub mod update;
 pub mod upload;
+pub mod wakatime;
 
 #[cfg(test)]
 mod e2e_tests;

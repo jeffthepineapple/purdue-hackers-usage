@@ -115,6 +115,10 @@ pub struct SetupArgs {
     /// Do not sign in.
     #[arg(long)]
     pub no_pair: bool,
+    /// Leave ~/.wakatime.cfg alone. By default editor plugins are pointed here, and
+    /// coding time stays off until you turn it on in the dashboard.
+    #[arg(long)]
+    pub no_coding_time: bool,
     /// Print the plan; write, pair, and install nothing.
     #[arg(long)]
     pub dry_run: bool,

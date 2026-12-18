@@ -188,7 +188,7 @@ function activityDays(kind) {
 }
 
 const links = { github: null, wakatime: null };
-let codingEnabled = true;
+let codingEnabled = false;
 const linkDays = {};
 function activity() {
   const out = {};
@@ -311,17 +311,9 @@ async function handle(req, res) {
         return json(res, 200, { user: { ...user, github: links.github } });
       }
     }
-    if (path === '/api/coding/token' && req.method === 'POST') {
-      links.wakatime = 'editor plugin';
-      return json(res, 200, { token: 'phtt_wk_demo_key_for_the_mock_server', api_url: `${url.origin}/api/coding` });
-    }
     if (path === '/api/coding' && req.method === 'PATCH') {
       codingEnabled = !!(await readBody(req)).enabled;
-      return json(res, 204, undefined);
-    }
-    if (path === '/api/coding' && req.method === 'DELETE') {
-      links.wakatime = null;
-      delete linkDays.wakatime;
+      links.wakatime = 'editor plugin';
       return json(res, 204, undefined);
     }
     if (path === '/api/activity') return json(res, 200, activity());

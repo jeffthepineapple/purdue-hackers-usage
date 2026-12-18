@@ -123,21 +123,21 @@ async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_ou
     let day = today();
     up.set_github(&day, 3);
 
-    let (cookie, _) = opt_in(&s, "ada").await;
+    let (cookie, paired) = opt_in(&s, "ada").await;
     let res = patch_me(&s, &cookie, json!({ "github": "ada-gh" })).await;
     assert_eq!(res.status(), StatusCode::OK);
     let me: Value = res.json().await.unwrap();
     assert_eq!(me["user"]["github"], "ada-gh");
 
-    let made = s
-        .session(Method::POST, "/api/coding/token", &cookie)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(made.status(), StatusCode::OK);
-    let made: Value = made.json().await.unwrap();
-    let key = made["token"].as_str().unwrap().to_owned();
-    assert!(made["api_url"].as_str().unwrap().ends_with("/api/coding"));
+    let key = paired.token.clone();
+    let turn = |on: bool| {
+        s.session(Method::PATCH, "/api/coding", &cookie)
+            .json(&json!({ "enabled": on }))
+            .send()
+    };
+    let off: Value = s.get_json("/api/coding", &cookie).await;
+    assert_eq!(off["enabled"], false);
+    assert!(off["api_url"].as_str().unwrap().ends_with("/api/coding"));
     let beats = |key: &str, secs_ago: &[i64]| {
         let now = now_ms() / 1000;
         let body: Vec<Value> = secs_ago
@@ -150,8 +150,16 @@ async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_ou
             .send()
     };
 
-    let bad = beats("phtt_wk_nope", &[10]).await.unwrap();
+    let bad = beats("phtt_dt_nope", &[10]).await.unwrap();
     assert_eq!(bad.status(), StatusCode::UNAUTHORIZED);
+    let before = beats(&key, &[30, 0]).await.unwrap();
+    assert_eq!(before.status(), StatusCode::CREATED);
+    assert_eq!(
+        s.get_json("/api/activity", &cookie).await["wakatime"]["total"],
+        0,
+        "off until the member turns it on"
+    );
+    assert_eq!(turn(true).await.unwrap().status(), StatusCode::NO_CONTENT);
 
     let mine = loop {
         let mine = s.get_json("/api/activity", &cookie).await;
@@ -232,11 +240,7 @@ async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_ou
             .status(),
         StatusCode::OK
     );
-    let pause = |on: bool| {
-        s.session(Method::PATCH, "/api/coding", &cookie)
-            .json(&json!({ "enabled": on }))
-            .send()
-    };
+    let pause = turn;
     assert_eq!(pause(false).await.unwrap().status(), StatusCode::NO_CONTENT);
     let held = beats(&key, &[30, 0]).await.unwrap();
     assert_eq!(held.status(), StatusCode::CREATED);
@@ -247,15 +251,18 @@ async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_ou
     );
     assert_eq!(mine["wakatime"]["link"]["enabled"], false);
     assert_eq!(pause(true).await.unwrap().status(), StatusCode::NO_CONTENT);
-    let removed = s
-        .session(Method::DELETE, "/api/coding", &cookie)
+    let mine = s.get_json("/api/activity", &cookie).await;
+    assert!(mine["github"]["link"].is_null());
+    let gone = s
+        .session(
+            Method::DELETE,
+            &format!("/api/devices/{}", paired.device_id),
+            &cookie,
+        )
         .send()
         .await
         .unwrap();
-    assert_eq!(removed.status(), StatusCode::NO_CONTENT);
-    let mine = s.get_json("/api/activity", &cookie).await;
-    assert!(mine["github"]["link"].is_null());
-    assert!(mine["wakatime"]["link"].is_null());
+    assert!(gone.status().is_success());
     let revoked = beats(&key, &[5]).await.unwrap();
     assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
 }

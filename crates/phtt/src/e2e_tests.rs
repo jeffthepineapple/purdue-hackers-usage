@@ -345,6 +345,8 @@ async fn setup_yes_pairs_imports_installs_verifies_and_is_idempotent() {
         assert_eq!(st.accepted[0].sources[0].agent, Agent::Codex);
     }
     assert_eq!(w.store().pending().unwrap(), 3);
+    let cfg = std::fs::read_to_string(w.home().join(".wakatime.cfg")).unwrap();
+    assert!(cfg.contains("/api/coding") && cfg.contains("api_key = phtt_dt_fake"));
 
     setup::setup(&ctx, &yes_args()).await.unwrap();
     assert_eq!(
@@ -649,6 +651,7 @@ async fn uninstall_revokes_deletes_our_files_and_keeps_histories() {
     commands::uninstall(&ctx, true, true).await.unwrap();
     assert_eq!(w.server.hits("DELETE /api/device"), 1);
     assert!(Credentials::load(&ctx.paths).unwrap().is_none());
+    assert!(!w.home().join(".wakatime.cfg").exists());
     assert!(!ctx.paths.state_db().exists() && !ctx.paths.config_file().exists());
     assert!(!w.home().join(".config/systemd/user/phtt.service").exists());
     assert!(

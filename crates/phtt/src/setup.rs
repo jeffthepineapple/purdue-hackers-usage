@@ -147,6 +147,8 @@ pub async fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<()> {
         },
     };
 
+    let coding_state = coding_time_step(ctx, args, &server, creds.as_ref());
+
     if !dry {
         if let Some(creds) = &creds {
             verify(ctx, &cfg, &api, creds).await?;
@@ -166,6 +168,7 @@ pub async fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<()> {
     println!("  sources    {}", names.join(", "));
     println!("  history    {}", describe_cutoff(cfg.backfill_since_ms));
     println!("  service    {service_state}");
+    println!("  coding     {coding_state}");
     match &creds {
         Some(_) => println!("  dashboard  {server}/"),
         None if dry && !args.no_pair => {
@@ -174,6 +177,41 @@ pub async fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<()> {
         None => println!("  pairing    not paired; run `phtt setup` again to sign in"),
     }
     Ok(())
+}
+
+/// Points WakaTime plugins at this server with the device token, so there is no key to make.
+fn coding_time_step(
+    ctx: &Ctx,
+    args: &SetupArgs,
+    server: &str,
+    creds: Option<&Credentials>,
+) -> String {
+    if args.no_coding_time {
+        return "left alone (--no-coding-time)".into();
+    }
+    let path = crate::wakatime::config_path(ctx);
+    let Some(creds) = creds else {
+        return "needs pairing first".into();
+    };
+    if args.dry_run {
+        return format!("would set up {}", path.display());
+    }
+    let url = format!("{}/api/coding", server.trim_end_matches('/'));
+    match crate::wakatime::install(&path, &url, &creds.device_token) {
+        Ok(crate::wakatime::Outcome::Written) => {
+            format!(
+                "editors set up in {}; turn it on in the dashboard",
+                path.display()
+            )
+        }
+        Ok(crate::wakatime::Outcome::Kept) => {
+            format!(
+                "{} already has its own WakaTime settings; kept",
+                path.display()
+            )
+        }
+        Err(e) => format!("not set up ({e:#})"),
+    }
 }
 
 fn print_discoveries(discoveries: &[Discovery]) {
