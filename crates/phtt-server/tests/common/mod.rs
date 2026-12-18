@@ -1,6 +1,7 @@
 #![allow(dead_code)] // Each integration test binary uses a different subset.
 
 pub mod mock_id;
+pub mod mock_upstream;
 
 use std::collections::HashMap;
 
@@ -29,11 +30,16 @@ pub struct Paired {
 
 impl TestServer {
     pub async fn start() -> TestServer {
+        TestServer::start_with(HashMap::new()).await
+    }
+
+    /// Starts with extra environment settings on top of the test defaults.
+    pub async fn start_with(extra: HashMap<&str, String>) -> TestServer {
         let mock = MockId::start("127.0.0.1:0".parse().unwrap()).await;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let dir = tempfile::tempdir().unwrap();
-        let env: HashMap<&str, String> = HashMap::from([
+        let mut env: HashMap<&str, String> = HashMap::from([
             ("PUBLIC_URL", base.clone()),
             (
                 "DATABASE_PATH",
@@ -42,6 +48,7 @@ impl TestServer {
             ("ID_ISSUER", mock.issuer.clone()),
             ("PHTT_DEV_LOGIN", "1".into()),
         ]);
+        env.extend(extra);
         let config = Config::from_lookup(|k| env.get(k).cloned()).unwrap();
         let db = Db::open(&config.database_path, 4).unwrap();
         let state = AppState::new(config, db).unwrap();

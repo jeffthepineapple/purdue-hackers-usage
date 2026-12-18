@@ -18,6 +18,15 @@ pub struct Config {
     /// Header carrying the real client address when a proxy terminates connections
     /// (for example `X-Forwarded-For`). Unset means the socket peer address is used.
     pub client_ip_header: Option<String>,
+    /// GitHub API origin. Tests point this at a local mock.
+    pub github_api: String,
+    /// Token for GitHub's GraphQL API. Public contribution data needs no scopes. Unset turns
+    /// commit tracking off.
+    pub github_token: Option<String>,
+    /// Origin of WakaTime share links. Tests point this at a local mock.
+    pub wakatime_origin: String,
+    /// Seconds between refreshes of every linked GitHub and WakaTime account.
+    pub activity_poll_secs: u64,
 }
 
 impl Config {
@@ -60,6 +69,23 @@ impl Config {
             id_issuer,
             dev_login,
             client_ip_header: get("CLIENT_IP_HEADER"),
+            github_api: get("GITHUB_API_URL")
+                .unwrap_or_else(|| "https://api.github.com".into())
+                .trim_end_matches('/')
+                .to_string(),
+            github_token: get("GITHUB_TOKEN"),
+            wakatime_origin: get("WAKATIME_ORIGIN")
+                .unwrap_or_else(|| "https://wakatime.com".into())
+                .trim_end_matches('/')
+                .to_string(),
+            activity_poll_secs: match get("ACTIVITY_POLL_SECS") {
+                None => 900,
+                Some(v) => v
+                    .parse()
+                    .ok()
+                    .filter(|n| *n >= 1)
+                    .context("ACTIVITY_POLL_SECS must be a whole number of seconds")?,
+            },
         })
     }
 

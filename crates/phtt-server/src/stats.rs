@@ -17,7 +17,7 @@ use crate::{now_ms, Shared};
 const DAY_MS: i64 = 86_400_000;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Range {
+pub(crate) enum Range {
     Day,
     Week,
     Month,
@@ -25,7 +25,7 @@ enum Range {
 }
 
 impl Range {
-    fn parse(raw: Option<&str>) -> Result<Range, ApiError> {
+    pub(crate) fn parse(raw: Option<&str>) -> Result<Range, ApiError> {
         match raw.unwrap_or("30d") {
             "24h" => Ok(Range::Day),
             "7d" => Ok(Range::Week),
@@ -35,7 +35,7 @@ impl Range {
         }
     }
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Range::Day => "24h",
             Range::Week => "7d",
@@ -46,7 +46,7 @@ impl Range {
 
     /// `24h` is a rolling window. `7d` and `30d` start at UTC midnight so they hold exactly
     /// 7 or 30 whole `by_day` buckets, today included.
-    fn since_ms(self, now: i64) -> i64 {
+    pub(crate) fn since_ms(self, now: i64) -> i64 {
         let midnight = now - now.rem_euclid(DAY_MS);
         match self {
             Range::Day => now - DAY_MS,
@@ -59,18 +59,18 @@ impl Range {
 
 /// Token sums for one bucket. A NULL field counts as 0; `requests` counts records.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
-struct Sums {
-    input: i64,
-    output: i64,
-    cache_read: i64,
-    cache_write: i64,
-    requests: i64,
+pub(crate) struct Sums {
+    pub(crate) input: i64,
+    pub(crate) output: i64,
+    pub(crate) cache_read: i64,
+    pub(crate) cache_write: i64,
+    pub(crate) requests: i64,
 }
 
-const SUMS: &str =
+pub(crate) const SUMS: &str =
     "COALESCE(SUM(u.input), 0), COALESCE(SUM(u.output), 0), COALESCE(SUM(u.cache_read), 0),
     COALESCE(SUM(u.cache_write), 0), COUNT(*)";
-const TOTAL: &str =
+pub(crate) const TOTAL: &str =
     "COALESCE(SUM(u.input), 0) + COALESCE(SUM(u.output), 0) + COALESCE(SUM(u.cache_read), 0)
     + COALESCE(SUM(u.cache_write), 0)";
 /// The caller's rows in range, with optional filters. A NULL filter matches everything.
@@ -81,7 +81,7 @@ const SCOPE: &str = "FROM usage u JOIN devices d ON d.id = u.device_id
       AND (:device IS NULL OR u.device_id = :device)";
 
 impl Sums {
-    fn read(r: &Row, at: usize) -> rusqlite::Result<Sums> {
+    pub(crate) fn read(r: &Row, at: usize) -> rusqlite::Result<Sums> {
         Ok(Sums {
             input: r.get(at)?,
             output: r.get(at + 1)?,
@@ -100,8 +100,16 @@ struct Totals {
 }
 
 #[derive(Serialize)]
-struct DayRow {
-    day: String,
+pub(crate) struct DayRow {
+    pub(crate) day: String,
+    #[serde(flatten)]
+    pub(crate) sums: Sums,
+}
+
+/// Usage in one UTC hour of the day, summed over the whole range. Only hours with usage appear.
+#[derive(Serialize)]
+struct HourRow {
+    hour: i64,
     #[serde(flatten)]
     sums: Sums,
 }
@@ -135,6 +143,7 @@ struct Stats {
     since_ms: i64,
     totals: Totals,
     by_day: Vec<DayRow>,
+    by_hour: Vec<HourRow>,
     by_agent: Vec<AgentRow>,
     by_model: Vec<ModelRow>,
     by_host: Vec<HostRow>,
@@ -148,14 +157,14 @@ pub struct StatsQuery {
     device: Option<String>,
 }
 
-fn utc_day(ms: i64) -> NaiveDate {
+pub(crate) fn utc_day(ms: i64) -> NaiveDate {
     DateTime::from_timestamp_millis(ms)
         .map(|t| t.date_naive())
         .unwrap_or_default()
 }
 
 /// Every UTC day from `since_ms` through `now`, merged with the days that had usage.
-fn zero_filled(since_ms: i64, now: i64, rows: Vec<DayRow>) -> Vec<DayRow> {
+pub(crate) fn zero_filled(since_ms: i64, now: i64, rows: Vec<DayRow>) -> Vec<DayRow> {
     let mut days: BTreeMap<String, Sums> = BTreeMap::new();
     let (mut day, last) = (utc_day(since_ms), utc_day(now));
     while day <= last {
@@ -219,6 +228,13 @@ pub async fn stats(
                 ))?
                 .query_map(params, |r| Ok(DayRow { day: r.get(0)?, sums: Sums::read(r, 1)? }))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
+            let by_hour = conn
+                .prepare(&format!(
+                    "SELECT CAST(strftime('%H', u.ts_ms / 1000, 'unixepoch') AS INTEGER) AS hour, {SUMS} {SCOPE}
+                     GROUP BY hour ORDER BY hour"
+                ))?
+                .query_map(params, |r| Ok(HourRow { hour: r.get(0)?, sums: Sums::read(r, 1)? }))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
             let by_agent = conn
                 .prepare(&format!("SELECT u.agent, {SUMS} {SCOPE} GROUP BY u.agent ORDER BY {TOTAL} DESC, u.agent"))?
                 .query_map(params, |r| Ok(AgentRow { agent: r.get(0)?, sums: Sums::read(r, 1)? }))?
@@ -242,6 +258,7 @@ pub async fn stats(
                 since_ms: since,
                 by_day: if range == Range::All { by_day } else { zero_filled(since, now, by_day) },
                 totals,
+                by_hour,
                 by_agent,
                 by_model,
                 by_host,

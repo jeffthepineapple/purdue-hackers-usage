@@ -74,12 +74,23 @@ All require **session** unless noted.
 
 `GET /api/me`
 ```json
-{ "user": { "id": "...", "name": "Ada", "handle": "ada", "public": false } }
+{ "user": { "id": "...", "name": "Ada", "handle": "ada", "public": false, "github": "ada", "wakatime": "@ada" } }
 ```
-401 when signed out.
+401 when signed out. `github` and `wakatime` are the linked account names, or `null`.
 
-`PATCH /api/me` body `{ "public": true, "handle": "ada" }` (both optional). `handle` is 2 to 32
-characters of `a-z 0-9 - _`, unique. Public means the user appears on the leaderboard. Returns the same shape as `GET /api/me`.
+`PATCH /api/me` body `{ "public": true, "handle": "ada", "github": "ada", "wakatime": "https://wakatime.com/share/@ada/<uuid>.json" }`
+(all optional). `handle` is 2 to 32 characters of `a-z 0-9 - _`, unique. Public means the user appears on the leaderboard and the live board.
+`github` is a public GitHub username and `wakatime` an embeddable JSON share link (host, scheme and port must match `WAKATIME_ORIGIN`,
+no credentials, path `/share/@name/<id>.json`). An empty string unlinks and deletes that source's days. 400 on malformed input,
+409 when the account is already linked to another user, 503 for GitHub when the server has no `GITHUB_TOKEN`. Returns the same shape as `GET /api/me`.
+Both claims are self-reported and unverified, and the first user to claim an account keeps it.
+
+`GET /api/activity` returns the user's linked commit counts and coding time for the last 365 days.
+```json
+{ "github":   { "configured": true, "link": { "account": "ada", "synced_ms": 0, "error": null }, "since_ms": 0, "total": 0, "days": [ { "day": "2026-12-01", "value": 3 } ] },
+  "wakatime": { "configured": true, "link": null, "since_ms": 0, "total": 0, "days": [] } }
+```
+`value` is commits for `github` and seconds for `wakatime`. `configured` is false when the server cannot sync that source.
 
 `DELETE /api/me` deletes the user, devices, usage, and sessions. 204.
 
@@ -95,6 +106,7 @@ characters of `a-z 0-9 - _`, unique. Public means the user appears on the leader
   "by_host":  [ { "host": "t3", "input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "requests": 0 } ]
 }
 ```
+`by_hour` holds the UTC hours 0 to 23 that have usage, as `{ "hour": 14, "input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "requests": 0 }`.
 `by_day` uses UTC days, ascending, with zero-filled gaps for ranges other than `all`. A missing
 bucket is summed as 0, and `requests` counts records. Arrays are sorted by total tokens descending
 (except `by_day`). `by_model` is limited to 200 rows. A null provider, model, or host is returned as
@@ -128,6 +140,21 @@ Only the device owner can change it.
 Only users with `public = true` and a handle appear. At most 100 entries, ordered by `total` descending.
 Counts are self-reported by each collector and the dashboard says so.
 
+### Public live data (no auth)
+
+`GET /api/public/live` covers the last 15 minutes and lists only users who are public and have a handle. Times are rounded down to the minute. `Cache-Control: public, max-age=5`.
+```json
+{ "window_ms": 900000, "active_users": 0, "active_devices": 0, "tokens": 0, "tokens_per_minute": 0, "requests": 0,
+  "users": [ { "handle": "ada", "recent": 0, "total": 0, "model": "gpt-5.5", "last_ms": 0 } ],
+  "feed":  [ { "handle": "ada", "kind": "tokens", "at_ms": 0, "model": "gpt-5.5", "tokens": 0 },
+             { "handle": "ada", "kind": "github", "at_ms": 0, "delta": 2 } ] }
+```
+`feed.kind` is `tokens`, `github` (new commits) or `wakatime` (new seconds of coding).
+
+`GET /api/public/summary?range=24h|7d|30d|all` returns anonymous totals across everyone, opted in or not: `participants`, `totals`, `by_day` and the top 30 `by_model`. Cached for 30 seconds.
+
+`GET /api/public/activity` returns daily commit counts and coding seconds summed over users who are public with a handle, as `{ "github": { "since_ms": 0, "days": [...] }, "wakatime": { ... } }`.
+
 ## Storage (server, SQLite)
 
 ```sql
@@ -154,6 +181,10 @@ base64url, stored as SHA-256 only.
 | `DATABASE_PATH` | `./phtt.db` | SQLite file. |
 | `PHTT_CLI_CLIENT_ID` | value in `phtt-core` | Expected `aud` of pairing ID tokens. |
 | `ID_ISSUER` | value in `phtt-core` | Expected `iss`; JWKS and endpoints derive from it. |
+| `GITHUB_TOKEN` | unset | A GitHub token with no scopes, used for the GraphQL contribution calendar. Without it GitHub linking returns 503. |
+| `GITHUB_API_URL` | `https://api.github.com` | GitHub API base, for tests. |
+| `WAKATIME_ORIGIN` | `https://wakatime.com` | The only origin share links may point at. |
+| `ACTIVITY_POLL_SECS` | `900` | How often linked GitHub and WakaTime accounts are re-read. |
 
 ## Release artifacts (installer and `phtt update` contract)
 

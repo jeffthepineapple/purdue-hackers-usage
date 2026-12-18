@@ -16,6 +16,13 @@ CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, user_id TEXT REFERENCES 
     last_seen_ms INTEGER, revoked INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS device_nicknames(device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
     nickname TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS activity_links(user_id TEXT REFERENCES users ON DELETE CASCADE,
+    kind TEXT NOT NULL, ref TEXT NOT NULL COLLATE NOCASE, synced_ms INTEGER, error TEXT,
+    PRIMARY KEY (user_id, kind), UNIQUE (kind, ref));
+CREATE TABLE IF NOT EXISTS activity_days(user_id TEXT REFERENCES users ON DELETE CASCADE,
+    kind TEXT NOT NULL, day TEXT NOT NULL, value INTEGER NOT NULL, delta INTEGER NOT NULL DEFAULT 0,
+    updated_ms INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, kind, day));
+CREATE INDEX IF NOT EXISTS activity_days_recent ON activity_days(updated_ms);
 CREATE TABLE IF NOT EXISTS usage(device_id TEXT REFERENCES devices ON DELETE CASCADE, event_id TEXT,
     ts_ms INTEGER, agent TEXT, host TEXT, provider TEXT, model TEXT, input INTEGER, output INTEGER,
     cache_read INTEGER, cache_write INTEGER, reasoning INTEGER, PRIMARY KEY (device_id, event_id));

@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio_stream::wrappers::BroadcastStream;
 
+use crate::activity::{self, Kind};
 use crate::auth::{SessionUser, SESSION_COOKIE};
 use crate::collector::PurgeQuery;
 use crate::error::{ApiError, ApiJson};
@@ -34,6 +35,12 @@ pub fn load_me(conn: &Connection, user_id: &str) -> rusqlite::Result<Value> {
             }}))
         },
     )
+    .and_then(|mut me| {
+        for (kind, label) in crate::activity::links(conn, user_id)? {
+            me["user"][kind.as_str()] = json!(label);
+        }
+        Ok(me)
+    })
 }
 
 pub async fn me(State(state): State<Shared>, user: SessionUser) -> Result<Json<Value>, ApiError> {
@@ -49,6 +56,10 @@ pub async fn me(State(state): State<Shared>, user: SessionUser) -> Result<Json<V
 pub struct MeUpdate {
     public: Option<bool>,
     handle: Option<String>,
+    /// A GitHub login to link, or an empty string to unlink.
+    github: Option<String>,
+    /// A WakaTime embeddable JSON link to link, or an empty string to unlink.
+    wakatime: Option<String>,
 }
 
 fn valid_handle(handle: &str) -> bool {
@@ -70,10 +81,24 @@ pub async fn update_me(
             ));
         }
     }
-    let me = state
+    let mut linking = Vec::new();
+    for (kind, input) in [
+        (Kind::Github, &body.github),
+        (Kind::Wakatime, &body.wakatime),
+    ] {
+        if let Some(input) = input {
+            linking.push((kind, activity::parse_input(&state, kind, input)?));
+        }
+    }
+    let user_id = user.user_id.clone();
+    let (me, relinked) = state
         .db
         .call(move |conn| {
             let tx = conn.transaction()?;
+            let mut relinked = false;
+            for (kind, stored) in &linking {
+                relinked |= activity::set_link(&tx, &user.user_id, *kind, stored)?;
+            }
             if let Some(public) = body.public {
                 tx.execute(
                     "UPDATE users SET public = ?1 WHERE id = ?2",
@@ -95,9 +120,12 @@ pub async fn update_me(
             }
             let me = load_me(&tx, &user.user_id)?;
             tx.commit()?;
-            Ok(me)
+            Ok((me, relinked))
         })
         .await?;
+    if relinked {
+        tokio::spawn(activity::sync_user(state.clone(), user_id));
+    }
     Ok(Json(me))
 }
 

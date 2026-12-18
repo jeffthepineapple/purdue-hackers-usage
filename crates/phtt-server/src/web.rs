@@ -60,10 +60,18 @@ pub async fn fallback(method: Method, uri: Uri) -> Response {
         return ApiError::not_found().into_response();
     }
     let page_route = path.is_empty() || !path.rsplit('/').next().unwrap_or("").contains('.');
-    let (name, bytes) = match asset(path) {
-        Some(bytes) if !path.is_empty() => (path, bytes),
-        _ if page_route => ("index.html", asset("index.html").unwrap_or(PLACEHOLDER)),
-        _ => return ApiError::not_found().into_response(),
+    let page = format!("{path}.html");
+    let file = asset(path)
+        .filter(|_| !path.is_empty())
+        .map(|bytes| (path, bytes));
+    // `/me` serves `me.html`, so each page gets a real URL. Other page routes fall back to the home page.
+    let sibling = || asset(&page).map(|bytes| (page.as_str(), bytes));
+    let home = || ("index.html", asset("index.html").unwrap_or(PLACEHOLDER));
+    let Some((name, bytes)) = file
+        .or_else(|| sibling().filter(|_| page_route && !path.is_empty()))
+        .or_else(|| page_route.then(home))
+    else {
+        return ApiError::not_found().into_response();
     };
     (
         [

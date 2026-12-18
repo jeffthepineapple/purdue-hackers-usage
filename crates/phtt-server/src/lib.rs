@@ -16,6 +16,7 @@ use tower_http::compression::CompressionLayer;
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::Level;
 
+mod activity;
 mod auth;
 mod collector;
 pub mod config;
@@ -24,6 +25,7 @@ pub mod db;
 mod error;
 mod hub;
 mod idtoken;
+mod public;
 mod ratelimit;
 mod stats;
 mod tokens;
@@ -55,6 +57,7 @@ impl AppState {
     pub fn new(config: Config, db: Db) -> anyhow::Result<Shared> {
         let http = reqwest::Client::builder()
             .user_agent(concat!("phtt-server/", env!("CARGO_PKG_VERSION")))
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(15))
             .build()?;
@@ -111,7 +114,11 @@ pub fn router(state: Shared) -> Router {
         .route("/api/devices/{id}", delete(dashboard::delete_device).patch(dashboard::update_device))
         .route("/api/stream", get(dashboard::stream))
         .route("/api/stats", get(stats::stats))
+        .route("/api/activity", get(activity::my_activity))
         .route("/api/leaderboard", get(stats::leaderboard))
+        .route("/api/public/live", get(public::live))
+        .route("/api/public/summary", get(public::summary))
+        .route("/api/public/activity", get(public::activity_days))
         .fallback(web::fallback)
         .layer(axum::middleware::map_response(web::security_headers))
         .layer(CompressionLayer::new())
@@ -133,6 +140,7 @@ pub async fn serve(
     signal: impl Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
     let app = router(state.clone());
+    tokio::spawn(activity::poll_loop(state.clone()));
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
