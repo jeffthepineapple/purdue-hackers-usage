@@ -12,7 +12,7 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.argv[2] ?? process.env.PORT ?? 8787);
 // The same policy phtt-server sends.
 const CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://id.purduehackers.com https://*.public.blob.vercel-storage.com; connect-src 'self'; font-src 'self'; object-src 'none'";
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -106,7 +106,7 @@ const devices = [
   { id: 'dev_c3', name: 'old-desktop', platform: 'windows', cli_version: '0.0.9', created_ms: Date.now() - 50 * DAY, last_seen_ms: Date.now() - 12 * DAY, revoked: true, sources: [] },
 ];
 
-const user = { id: 'u_1', name: 'Ada Lovelace', handle: 'ada', public: true };
+const user = { id: 'u_1', name: 'Ada Lovelace', handle: 'ada', public: true, picture: 'https://id.purduehackers.com/avatar/demo.svg' };
 const others = [['grace', 9.2e9], ['linus', 4.1e9], ['margaret', 1.3e9], ['ken', 6.2e8]];
 
 /* ---------- scenario via cookie ---------- */
@@ -274,6 +274,10 @@ async function handle(req, res) {
     return json(res, 200, { range: url.searchParams.get('range') ?? '30d', entries: rows.sort((a, b) => b.total - a.total) });
   }
 
+  if (path === '/api/prices') return json(res, 200, { updated_ms: Date.now(), models: [
+    { id: 'openai/gpt-5.5', canonical_slug: null, input: 0.00000125, output: 0.00001, cache_read: 0.000000125, cache_write: null },
+    { id: 'anthropic/claude-opus-4-5', canonical_slug: null, input: 0.000005, output: 0.000025, cache_read: 0.0000005, cache_write: 0.00000625 },
+  ] });
   if (path === '/api/public/live') return json(res, 200, liveBoard(signedIn), { 'cache-control': 'public, max-age=5' });
   if (path === '/api/public/summary') {
     const range = url.searchParams.get('range') ?? '30d';
@@ -288,7 +292,7 @@ async function handle(req, res) {
   if (path.startsWith('/api/')) {
     if (!signedIn) return json(res, 401, { error: 'not signed in' });
     if (path === '/api/me') {
-      if (req.method === 'GET') return json(res, 200, { user: { ...user, github: links.github, wakatime: links.wakatime } });
+      if (req.method === 'GET') return json(res, 200, { user: { ...user, github: links.github } });
       if (req.method === 'DELETE') return json(res, 204, undefined, { 'set-cookie': 'phtt_dev=signed-out; Path=/' });
       if (req.method === 'PATCH') {
         const body = await readBody(req);
@@ -303,16 +307,17 @@ async function handle(req, res) {
           else if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(body.github)) return json(res, 400, { error: 'invalid GitHub username' });
           else links.github = body.github;
         }
-        if (body.wakatime !== undefined) {
-          if (body.wakatime === '') (links.wakatime = null), delete linkDays.wakatime;
-          else {
-            const m = /^https:\/\/wakatime\.com\/share\/@([\w.-]+)\/[0-9a-f-]{36}\.json$/.exec(body.wakatime);
-            if (!m) return json(res, 400, { error: 'not a WakaTime JSON share link' });
-            links.wakatime = `@${m[1]}`;
-          }
-        }
-        return json(res, 200, { user: { ...user, github: links.github, wakatime: links.wakatime } });
+        return json(res, 200, { user: { ...user, github: links.github } });
       }
+    }
+    if (path === '/api/coding/token' && req.method === 'POST') {
+      links.wakatime = 'editor plugin';
+      return json(res, 200, { token: 'phtt_wk_demo_key_for_the_mock_server', api_url: `${url.origin}/api/coding` });
+    }
+    if (path === '/api/coding' && req.method === 'DELETE') {
+      links.wakatime = null;
+      delete linkDays.wakatime;
+      return json(res, 204, undefined);
     }
     if (path === '/api/activity') return json(res, 200, activity());
     if (path === '/api/stats') {

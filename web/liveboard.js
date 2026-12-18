@@ -21,9 +21,8 @@ function eventLine(e, me) {
 export function createLiveBoard({ myHandle = () => null, onData } = {}) {
   let seen = null;
   let active = new Set();
-  const dot = h('span', { class: 'dot', 'aria-hidden': 'true' });
   const modeText = h('span', {}, MODES.connecting);
-  const badge = h('p', { class: 'live', role: 'status', 'data-state': 'connecting' }, dot, modeText);
+  const badge = h('p', { class: 'live', role: 'status', 'data-state': 'connecting' }, modeText);
   const tile = (key, label) => h('div', { class: 'stat', 'data-key': key }, h('dt', {}, label), h('dd', {}, h('span', { class: 'v' }, '—')));
   const stats = h('dl', { class: 'live-stats', 'aria-busy': 'true' },
     tile('devices', 'Collectors active'), tile('tokens', 'Tokens in window'), tile('rate', 'Tokens per minute'), tile('requests', 'Messages'));

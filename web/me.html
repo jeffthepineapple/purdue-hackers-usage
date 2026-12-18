@@ -18,9 +18,8 @@
   <header class="top">
     <div class="wrap bar">
       <a class="brand" href="/">
-        <svg class="glider" viewBox="0 0 3 3" width="22" height="22" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
-        <span>Token Tracker for Purdue Hackers</span>
-        <span class="tag">Unofficial</span>
+        <svg class="glider" viewBox="0 0 3 3" width="32" height="32" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
+        <span class="sr-only">Token Tracker for Purdue Hackers, unofficial</span>
       </a>
       <div class="bar-right">
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch theme"><svg class="i-moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 1h4v2H8v2H6zM4 5h2v6H4zM6 11h2v2h4v-2h2V9h2v4h-2v2H6zM12 7h2v2h-2z"/></svg><svg class="i-sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM4 4h8v8H4zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2z"/></svg></button>
@@ -32,14 +31,16 @@
           <a class="nav-ext" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M2 8 8 2M3.5 2H8v4.5"/></svg><span class="sr-only"> (separate site)</span></a>
         </nav>
         <a id="signin" class="btn small" href="/auth/login" hidden>Sign in with ID</a>
-        <div id="who" class="who" hidden>
-          <a class="btn small" href="/me" aria-current="page">Dashboard</a>
-          <span id="who-name" class="who-name"></span>
-          <button id="logout" class="btn small" type="button">Sign out</button>
-        </div>
+        <details id="who" class="account" hidden>
+          <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span></summary>
+          <div class="account-menu">
+            <span id="who-name"></span>
+            <a href="/me" aria-current="page">Dashboard</a>
+            <button id="logout" type="button">Sign out</button>
+          </div>
+        </details>
       </div>
     </div>
-    <div class="dither-rule" aria-hidden="true"></div>
   </header>
 
   <main id="main" class="wrap" tabindex="-1">
@@ -222,16 +223,18 @@
               <p><button id="unlink-github" class="btn small" type="button" hidden>Remove GitHub</button></p>
             </div>
 
-            <div class="field">
-              <label for="set-wakatime">WakaTime share link</label>
-              <input id="set-wakatime" class="wide" name="wakatime" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" aria-describedby="wakatime-help">
-              <p id="wakatime-help" class="fine"></p>
-              <p><button id="unlink-wakatime" class="btn small" type="button" hidden>Remove WakaTime</button></p>
-            </div>
-
             <p id="settings-msg" class="error" role="alert" hidden></p>
             <p><button class="btn primary" type="submit">Save settings</button></p>
           </form>
+          <div class="settings coding">
+            <h3 id="coding-h">Coding time</h3>
+            <p id="coding-help" class="fine"></p>
+            <pre id="coding-cfg" class="code" hidden></pre>
+            <p class="row">
+              <button id="coding-make" class="btn small" type="button">Make a key</button>
+              <button id="coding-remove" class="btn small" type="button" hidden>Remove key</button>
+            </p>
+          </div>
           <div class="danger">
             <h3>Delete account</h3>
             <p class="fine">Removes your user, devices, usage history, linked accounts and sessions from the server. This cannot be undone.</p>

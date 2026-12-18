@@ -5,7 +5,7 @@ import { agentName, compact, dayLabel, duration, exact, fmtUsd, relTime, rowTota
 import { heatReadout, renderHeatmap } from './heatmap.js';
 import { cacheHitRatio, hourLabel, localHours, streaks, weekOverWeek } from './insights.js';
 import { createLiveBoard } from './liveboard.js';
-import { estimateCost } from './pricing.js';
+import { estimateCost, loadPrices } from './pricing.js';
 import { confirmDialog, currentUser, fillInstalls, mountHeader, replay, setText, toast } from './shell.js';
 import { createLeaderboard, renderBars, sortedByTotal } from './views.js';
 
@@ -20,7 +20,7 @@ const TRAILING_REFETCH_MS = 30 * 1000;
 const SERIES_INFO = {
   tokens: { note: 'Tokens you sent through your collectors.', unit: (n) => `${compact(n)} tokens` },
   github: { note: 'Your GitHub commits.', unit: (n) => `${exact(n)} ${n === 1 ? 'commit' : 'commits'}` },
-  wakatime: { note: 'Your WakaTime coding time.', unit: (s) => duration(s) },
+  wakatime: { note: 'Coding time reported by your editor plugin.', unit: (s) => duration(s) },
 };
 
 const state = {
@@ -34,6 +34,7 @@ const state = {
   series: 'tokens',
   showCache: true,
   allModels: false,
+  pricesUpdated: null,
   es: null,
   dropped: false,
   timers: {},
@@ -223,8 +224,8 @@ function renderInsights() {
     if (c == null) unpriced++;
     else sum += c;
   }
-  $('#in-cost').textContent = s.by_model?.length ? `~${fmtUsd(sum)}` : '—';
-  $('#in-cost-sub').textContent = unpriced ? `${unpriced} model${unpriced > 1 ? 's' : ''} without a known price. Not a bill.` : 'List prices. Not a bill.';
+  $('#in-cost').textContent = s.by_model?.length > unpriced ? `~${fmtUsd(sum)}` : '—';
+  $('#in-cost-sub').textContent = unpriced ? `${unpriced} model${unpriced > 1 ? 's' : ''} without a known price. Not a bill.` : 'OpenRouter prices. Not a bill.';
 }
 
 function renderHours() {
@@ -302,7 +303,7 @@ function renderModels() {
     else sum += c;
   }
   $('#cost-sum').textContent = rows.length
-    ? `Estimated API-equivalent cost: ~${fmtUsd(sum)}${unpriced ? `, plus ${unpriced} model${unpriced > 1 ? 's' : ''} with unknown price` : ''}. Not a bill.`
+    ? `OpenRouter estimate${state.pricesUpdated ? ` (rates updated ${new Date(state.pricesUpdated).toLocaleDateString()})` : ''}: ${rows.length > unpriced ? `~${fmtUsd(sum)}` : 'unavailable'}${unpriced ? `, ${unpriced} model${unpriced > 1 ? 's' : ''} with unknown price` : ''}. Not a bill.`
     : '';
 }
 
@@ -564,7 +565,6 @@ function linkStatus(link) {
 
 function renderLinks() {
   const gh = state.activity?.github;
-  const wk = state.activity?.wakatime;
   const input = $('#set-github');
   input.disabled = gh ? !gh.configured : false;
   $('#unlink-github').hidden = !gh?.link;
@@ -573,19 +573,48 @@ function renderLinks() {
     : gh?.link
       ? `Linked as ${gh.link.account}. ${linkStatus(gh.link)} Type a different username to replace it.`
       : 'Your public username. The server reads your daily commit counts from GitHub. Self-reported, so anyone could claim any name, and the first claim wins.';
-  $('#unlink-wakatime').hidden = !wk?.link;
-  $('#wakatime-help').replaceChildren(
-    wk?.link
-      ? `Linked as @${wk.link.account.replace(/^@/, '')}. ${linkStatus(wk.link)} Paste a new link to replace it.`
-      : h('span', {}, 'Make a ', h('a', { href: 'https://wakatime.com/share/embed', rel: 'noopener' }, 'share link'), ' with the "Coding activity" chart in JSON format, then paste it here. It carries no API key, and deleting it on WakaTime cuts access.'),
-  );
+  renderCoding();
+}
+
+function renderCoding() {
+  const link = state.activity?.wakatime?.link;
+  $('#coding-remove').hidden = !link;
+  $('#coding-make').textContent = link ? 'Replace key' : 'Make a key';
+  $('#coding-help').textContent = link
+    ? link.synced_ms
+      ? `Connected. Last heartbeat ${relTime(link.synced_ms)}.`
+      : 'Key made. Waiting for the first heartbeat from your editor.'
+    : 'Editor plugins in the WakaTime format can report here instead of wakatime.com. Only the time of each heartbeat is kept. File names, projects and languages are dropped. Make a key, then paste the lines below into ~/.wakatime.cfg.';
+}
+
+async function makeCodingKey() {
+  try {
+    const { token, api_url: url } = await api('/api/coding/token', { method: 'POST' });
+    const cfg = $('#coding-cfg');
+    cfg.textContent = `[settings]\napi_url = ${url}\napi_key = ${token}`;
+    cfg.hidden = false;
+    await loadActivity();
+    toast('Key made. It is shown once.');
+  } catch (err) {
+    if (!onAuthLost(err)) setText($('#settings-msg'), err.message);
+  }
+}
+
+async function removeCodingKey() {
+  try {
+    await api('/api/coding', { method: 'DELETE' });
+    $('#coding-cfg').hidden = true;
+    await loadActivity();
+    toast('Key removed');
+  } catch (err) {
+    if (!onAuthLost(err)) setText($('#settings-msg'), err.message);
+  }
 }
 
 async function patchMe(body) {
   state.me = await api('/api/me', { method: 'PATCH', body });
   $('#set-handle').value = state.me.user.handle ?? '';
   $('#set-github').value = '';
-  $('#set-wakatime').value = '';
   setText($('#settings-msg'), '');
   board.refresh();
   renderRank();
@@ -601,10 +630,8 @@ async function saveSettings(e) {
   if (pub && !handle && !state.me.user.handle) return setText(msg, 'Choose a handle to appear on the leaderboard.');
   const body = { public: pub };
   if (handle) body.handle = handle;
-  for (const kind of ['github', 'wakatime']) {
-    const value = $(`#set-${kind}`).value.trim();
-    if (value) body[kind] = value;
-  }
+  const github = $('#set-github').value.trim();
+  if (github) body.github = github;
   try {
     await patchMe(body);
     toast('Settings saved');
@@ -613,10 +640,10 @@ async function saveSettings(e) {
   }
 }
 
-async function unlink(kind) {
+async function unlinkGithub() {
   try {
-    await patchMe({ [kind]: '' });
-    toast(`${kind === 'github' ? 'GitHub' : 'WakaTime'} removed`);
+    await patchMe({ github: '' });
+    toast('GitHub removed');
   } catch (err) {
     if (!onAuthLost(err)) setText($('#settings-msg'), err.message);
   }
@@ -670,8 +697,9 @@ function wire() {
     renderModels();
   });
   $('#settings').addEventListener('submit', saveSettings);
-  $('#unlink-github').addEventListener('click', () => unlink('github'));
-  $('#unlink-wakatime').addEventListener('click', () => unlink('wakatime'));
+  $('#unlink-github').addEventListener('click', unlinkGithub);
+  $('#coding-make').addEventListener('click', makeCodingKey);
+  $('#coding-remove').addEventListener('click', removeCodingKey);
   $('#delete-account').addEventListener('click', deleteAccount);
   new ResizeObserver(() => state.stats && !$('#panel-stats').hidden && renderStats()).observe($('#chart'));
 }
@@ -713,7 +741,16 @@ async function init() {
   board.refresh();
   selectTab(location.hash.slice(1));
 
-  await Promise.all([loadStats(), loadDevices(), loadActivity()]);
+  const refreshPrices = async () => {
+    try {
+      state.pricesUpdated = await loadPrices();
+      if (state.stats) renderStats();
+    } catch {
+      return;
+    }
+  };
+  await Promise.all([loadStats(), loadDevices(), loadActivity(), refreshPrices()]);
+  setInterval(() => document.visibilityState === 'visible' && refreshPrices(), REFRESH_MS);
   startLive();
 }
 

@@ -1,5 +1,6 @@
 import { api, ApiError } from './api.js';
 import { $, h } from './dom.js';
+import './pixels.js';
 
 const BASE = location.origin;
 const INSTALLS = [
@@ -92,12 +93,22 @@ export async function currentUser() {
   }
 }
 
+export function avatar(name, picture) {
+  const fallback = h('span', { class: 'avatar-initial' }, (name || '?').trim().charAt(0).toUpperCase() || '?');
+  if (!picture) return fallback;
+  const image = h('img', { src: picture, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy',
+    onerror: (event) => event.currentTarget.replaceWith(fallback) });
+  return image;
+}
+
 /** Fills the shared header for the visitor and wires Sign out. */
 export function mountHeader(me, { onSignOut } = {}) {
   $('#signin').hidden = !!me;
   $('#who').hidden = !me;
   if (!me) return;
-  $('#who-name').textContent = me.user.name || me.user.handle || 'You';
+  const name = me.user.name || me.user.handle || 'You';
+  $('#who-name').textContent = name;
+  $('#who-avatar').replaceChildren(avatar(name, me.user.picture));
   $('#logout').addEventListener('click', async () => {
     try {
       await api('/auth/logout', { method: 'POST' });

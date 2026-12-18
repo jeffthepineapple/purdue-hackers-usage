@@ -15,7 +15,7 @@ const SERIES_INFO = {
     unit: (n) => `${exact(n)} ${n === 1 ? 'commit' : 'commits'}`,
   },
   wakatime: {
-    note: 'WakaTime coding time by members who opted in.',
+    note: 'Editor coding time by members who opted in.',
     unit: (s) => duration(s),
   },
   tokens: {
@@ -45,7 +45,7 @@ function drawHeat() {
   $('#heat-help').textContent =
     state.series === 'tokens'
       ? ''
-      : 'Self-reported. Link GitHub or WakaTime in your dashboard settings, and appear on the board by joining it there.';
+      : 'Self-reported. Link GitHub or editor coding time in your dashboard settings, and appear on the board by joining it there.';
 }
 
 async function loadActivity() {
@@ -105,16 +105,15 @@ async function init() {
   const liveBoard = createLiveBoard({
     myHandle: () => state.me?.user.handle ?? null,
     onData: (live) => {
-      const n = live.active_users;
-      $('#pulse').dataset.state = 'live';
-      $('#pulse-text').textContent = n ? `${n} coding now, ${compact(live.tokens)} tokens in 15 min` : 'Nobody coding right now';
       board?.rerender();
     },
   });
   $('#live-slot').replaceWith(liveBoard.el);
+  $('#stats-slot').append(liveBoard.el.querySelector('.live-stats'));
   board = createLeaderboard({ myHandle: () => state.me?.user.handle ?? null, isLive: liveBoard.isActive });
   $('#board-slot').replaceWith(board.el);
   $('#heat-series').addEventListener('click', pickSeries);
+  $('#more').addEventListener('toggle', () => { drawHeat(); drawChart(); });
   $('#show-cache').addEventListener('change', (e) => {
     state.showCache = e.target.checked;
     drawChart();

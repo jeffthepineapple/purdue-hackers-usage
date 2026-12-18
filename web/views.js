@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { h } from './dom.js';
 import { compact, exact, rowTotal } from './format.js';
+import { avatar } from './shell.js';
 
 export const sortedByTotal = (rows) => [...rows].sort((a, b) => rowTotal(b) - rowTotal(a));
 
@@ -61,10 +62,11 @@ export function createLeaderboard({ myHandle = () => null, isLive = () => false,
     h('p', { class: 'fine' }, 'Opted-in members only. Counts are self-reported.'),
   );
 
-  const tag = (handle) => [
+  const tag = (handle, picture) => [
+    h('span', { class: 'avatar rank-avatar', 'aria-hidden': 'true' }, avatar(handle, picture)),
     handle,
     myHandle() === handle ? ' (you)' : '',
-    isLive(handle) ? h('span', { class: 'on-air', title: 'Active in the last 15 minutes' }, h('span', { class: 'sr-only' }, ' active now')) : null,
+    isLive(handle) ? h('span', { class: 'sr-only' }, ' active now') : null,
   ];
 
   function render() {
@@ -75,7 +77,7 @@ export function createLeaderboard({ myHandle = () => null, isLive = () => false,
       ...entries.slice(0, 3).map((e, i) =>
         h('li', { class: me === e.handle ? 'pod me' : 'pod', 'data-rank': String(i + 1) },
           h('span', { class: 'rank' }, `#${i + 1}`),
-          h('strong', { class: 'name' }, ...tag(e.handle)),
+          h('strong', { class: 'name' }, ...tag(e.handle, e.picture)),
           h('span', { class: 'total', title: `${exact(e.total)} tokens` }, compact(e.total)))),
     );
     const rest = entries.slice(3);
@@ -86,7 +88,7 @@ export function createLeaderboard({ myHandle = () => null, isLive = () => false,
         fill.style.setProperty('--w', `${Math.max(2, (e.total / max) * 100).toFixed(1)}%`);
         return h('tr', { class: me === e.handle ? 'me' : null },
           h('td', { class: 'num' }, String(i + 4)),
-          h('td', {}, ...tag(e.handle)),
+          h('td', {}, ...tag(e.handle, e.picture)),
           h('td', { class: 'share-col', 'aria-hidden': 'true' }, h('span', { class: 'share' }, fill)),
           h('td', { class: 'num', title: `${exact(e.total)} tokens` }, compact(e.total)));
       }),
