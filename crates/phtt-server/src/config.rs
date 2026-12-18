@@ -23,9 +23,7 @@ pub struct Config {
     /// Token for GitHub's GraphQL API. Public contribution data needs no scopes. Unset turns
     /// commit tracking off.
     pub github_token: Option<String>,
-    /// Origin of WakaTime share links. Tests point this at a local mock.
-    pub wakatime_origin: String,
-    /// Seconds between refreshes of every linked GitHub and WakaTime account.
+    /// Seconds between refreshes of every linked GitHub account.
     pub activity_poll_secs: u64,
 }
 
@@ -74,10 +72,6 @@ impl Config {
                 .trim_end_matches('/')
                 .to_string(),
             github_token: get("GITHUB_TOKEN"),
-            wakatime_origin: get("WAKATIME_ORIGIN")
-                .unwrap_or_else(|| "https://wakatime.com".into())
-                .trim_end_matches('/')
-                .to_string(),
             activity_poll_secs: match get("ACTIVITY_POLL_SECS") {
                 None => 900,
                 Some(v) => v

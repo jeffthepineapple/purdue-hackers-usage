@@ -72,25 +72,50 @@ is unknown. Token fields above 2^53 are rejected so dashboard JavaScript stays e
 
 All require **session** unless noted.
 
+`GET /api/prices` is public. It returns the most recent OpenRouter model price snapshot as
+`{"updated_ms": 0, "models": [{"id": "openai/example", "canonical_slug": null,
+"input": 0.000001, "output": 0.000002, "cache_read": null, "cache_write": null}]}`.
+Rates are USD per token; null cache rates are unknown. The server refreshes the snapshot on
+startup and every six hours, retaining the last successful snapshot on failure. An empty
+catalog has `updated_ms: null`. Dashboard costs use current rates for historical usage and
+are estimates, not bills. Unmatched models and usage with unknown cache rates are excluded.
+No usage or user data is sent to OpenRouter.
+
 `GET /api/me`
 ```json
-{ "user": { "id": "...", "name": "Ada", "handle": "ada", "public": false, "github": "ada", "wakatime": "@ada" } }
+{ "user": { "id": "...", "name": "Ada", "handle": "ada", "public": false, "github": "ada" } }
 ```
-401 when signed out. `github` and `wakatime` are the linked account names, or `null`.
+401 when signed out. `github` is the linked account name, when there is one.
+`picture` is the user's Purdue Hackers ID profile image URL when available. The server retrieves it
+from ID's user-info endpoint at browser sign-in. Only leaderboard members' pictures are public.
+Browsers load pictures directly from Purdue Hackers ID or its public image storage provider.
 
-`PATCH /api/me` body `{ "public": true, "handle": "ada", "github": "ada", "wakatime": "https://wakatime.com/share/@ada/<uuid>.json" }`
+`PATCH /api/me` body `{ "public": true, "handle": "ada", "github": "ada" }`
 (all optional). `handle` is 2 to 32 characters of `a-z 0-9 - _`, unique. Public means the user appears on the leaderboard and the live board.
-`github` is a public GitHub username and `wakatime` an embeddable JSON share link (host, scheme and port must match `WAKATIME_ORIGIN`,
-no credentials, path `/share/@name/<id>.json`). An empty string unlinks and deletes that source's days. 400 on malformed input,
-409 when the account is already linked to another user, 503 for GitHub when the server has no `GITHUB_TOKEN`. Returns the same shape as `GET /api/me`.
-Both claims are self-reported and unverified, and the first user to claim an account keeps it.
+`github` is a public GitHub username. An empty string unlinks it and deletes its days. 400 on malformed input,
+409 when the account is already linked to another user, 503 when the server has no `GITHUB_TOKEN`. Returns the same shape as `GET /api/me`.
+The claim is self-reported and unverified, and the first user to claim an account keeps it.
+
+### Coding time (WakaTime-compatible)
+Editor plugins that speak the WakaTime heartbeat protocol can report here instead of wakatime.com. Nothing is sent to WakaTime.
+
+`POST /api/coding/token` (signed in) makes or replaces the caller's key and returns `{ "token": "phtt_wk_...", "api_url": "https://host/api/coding" }`. The token is shown once. `GET /api/coding` returns `{ "api_url", "connected", "last_ms" }`. `DELETE /api/coding` removes the key and keeps recorded days.
+
+The user puts the result in `~/.wakatime.cfg`:
+```ini
+[settings]
+api_url = https://tokens.phack.sh/api/coding
+api_key = phtt_wk_...
+```
+`POST /api/coding/users/current/heartbeats` and `.../heartbeats.bulk` take WakaTime's request bodies and answer in its shapes. The key is read from `Authorization: Basic base64(key)`, a bearer token, or `?api_key=`. 401 for a missing or unknown key.
+Only each heartbeat's `time` is read. Entities, projects, languages and branches are dropped. The gap between consecutive heartbeats counts as coding when it is at most 15 minutes. Heartbeats more than 5 minutes ahead or 7 days behind the server clock, and repeats, add nothing.
 
 `GET /api/activity` returns the user's linked commit counts and coding time for the last 365 days.
 ```json
 { "github":   { "configured": true, "link": { "account": "ada", "synced_ms": 0, "error": null }, "since_ms": 0, "total": 0, "days": [ { "day": "2026-12-01", "value": 3 } ] },
   "wakatime": { "configured": true, "link": null, "since_ms": 0, "total": 0, "days": [] } }
 ```
-`value` is commits for `github` and seconds for `wakatime`. `configured` is false when the server cannot sync that source.
+`value` is commits for `github` and seconds of coding for `wakatime`. `configured` is false when the server cannot sync that source. For `wakatime`, `link.synced_ms` is the last heartbeat time, or 0 before the first.
 
 `DELETE /api/me` deletes the user, devices, usage, and sessions. 204.
 
@@ -183,8 +208,7 @@ base64url, stored as SHA-256 only.
 | `ID_ISSUER` | value in `phtt-core` | Expected `iss`; JWKS and endpoints derive from it. |
 | `GITHUB_TOKEN` | unset | A GitHub token with no scopes, used for the GraphQL contribution calendar. Without it GitHub linking returns 503. |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub API base, for tests. |
-| `WAKATIME_ORIGIN` | `https://wakatime.com` | The only origin share links may point at. |
-| `ACTIVITY_POLL_SECS` | `900` | How often linked GitHub and WakaTime accounts are re-read. |
+| `ACTIVITY_POLL_SECS` | `900` | How often linked GitHub accounts are re-read. |
 
 ## Release artifacts (installer and `phtt update` contract)
 

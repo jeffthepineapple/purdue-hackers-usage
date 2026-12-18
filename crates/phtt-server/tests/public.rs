@@ -55,7 +55,19 @@ fn usage(event_id: &str, input: i64) -> Value {
 #[tokio::test]
 async fn live_board_names_only_opted_in_users_and_floors_times() {
     let s = TestServer::start().await;
-    let (_, ada) = opt_in(&s, "ada").await;
+    let (cookie, ada) = opt_in(&s, "ada").await;
+    let me: Value = s
+        .session(Method::GET, "/api/me", &cookie)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        me["user"]["picture"],
+        "https://id.purduehackers.com/avatar/test.svg"
+    );
     let hidden = s.login("hidden").await;
     let hidden_dev = s.pair("hidden").await;
     s.ingest(&ada.token, usage("a1", 1000)).await;
@@ -79,6 +91,12 @@ async fn live_board_names_only_opted_in_users_and_floors_times() {
     }
     assert!(!live.to_string().contains("hidden"));
 
+    let leaderboard = public_get(&s, "/api/leaderboard?range=7d").await;
+    assert_eq!(
+        leaderboard["entries"][0]["picture"],
+        "https://id.purduehackers.com/avatar/test.svg"
+    );
+
     let summary = public_get(&s, "/api/public/summary?range=7d").await;
     assert_eq!(summary["participants"], 2);
     assert_eq!(summary["totals"]["input"], 9_999_000 + 1000);
@@ -93,42 +111,56 @@ async fn live_board_names_only_opted_in_users_and_floors_times() {
 }
 
 #[tokio::test]
-async fn linked_github_and_wakatime_feed_the_live_board_until_the_user_opts_out() {
+async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_out() {
     let up = MockUpstream::start().await;
     let s = TestServer::start_with(HashMap::from([
         ("GITHUB_API_URL", up.origin.clone()),
         ("GITHUB_TOKEN", "test-token".into()),
-        ("WAKATIME_ORIGIN", up.origin.clone()),
         ("ACTIVITY_POLL_SECS", "1".into()),
     ]))
     .await;
     let day = today();
     up.set_github(&day, 3);
-    up.set_wakatime(&day, 1800);
 
     let (cookie, _) = opt_in(&s, "ada").await;
-    let res = patch_me(
-        &s,
-        &cookie,
-        json!({ "github": "ada-gh", "wakatime": up.share_url() }),
-    )
-    .await;
+    let res = patch_me(&s, &cookie, json!({ "github": "ada-gh" })).await;
     assert_eq!(res.status(), StatusCode::OK);
     let me: Value = res.json().await.unwrap();
     assert_eq!(me["user"]["github"], "ada-gh");
-    assert_eq!(me["user"]["wakatime"], "@ada");
+
+    let made = s
+        .session(Method::POST, "/api/coding/token", &cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(made.status(), StatusCode::OK);
+    let made: Value = made.json().await.unwrap();
+    let key = made["token"].as_str().unwrap().to_owned();
+    assert!(made["api_url"].as_str().unwrap().ends_with("/api/coding"));
+    let beats = |key: &str, secs_ago: &[i64]| {
+        let now = now_ms() / 1000;
+        let body: Vec<Value> = secs_ago
+            .iter()
+            .map(|a| json!({ "time": now - a, "entity": "/secret/path.rs", "type": "file" }))
+            .collect();
+        s.req(Method::POST, "/api/coding/users/current/heartbeats.bulk")
+            .bearer_auth(key)
+            .json(&body)
+            .send()
+    };
+
+    let bad = beats("phtt_wk_nope", &[10]).await.unwrap();
+    assert_eq!(bad.status(), StatusCode::UNAUTHORIZED);
 
     let mine = loop {
         let mine = s.get_json("/api/activity", &cookie).await;
-        if mine["github"]["link"]["synced_ms"].is_i64()
-            && mine["wakatime"]["link"]["synced_ms"].is_i64()
-        {
+        if mine["github"]["link"]["synced_ms"].is_i64() {
             break mine;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     };
     assert_eq!(mine["github"]["total"], 3);
-    assert_eq!(mine["wakatime"]["total"], 1800);
+    assert_eq!(mine["wakatime"]["total"], 0);
     assert!(mine["github"]["link"]["error"].is_null());
     let live = public_get(&s, "/api/public/live").await;
     assert!(
@@ -137,7 +169,13 @@ async fn linked_github_and_wakatime_feed_the_live_board_until_the_user_opts_out(
     );
 
     up.set_github(&day, 5);
-    up.set_wakatime(&day, 2400);
+    let sent = beats(&key, &[120, 60, 0]).await.unwrap();
+    assert_eq!(sent.status(), StatusCode::CREATED);
+    let sent: Value = sent.json().await.unwrap();
+    assert_eq!(sent["responses"].as_array().unwrap().len(), 3);
+    let mine = s.get_json("/api/activity", &cookie).await;
+    assert_eq!(mine["wakatime"]["total"], 120);
+    assert!(mine["wakatime"]["link"]["synced_ms"].as_i64().unwrap() > 0);
     let live = eventually(&s, "/api/public/live", |l| {
         l["feed"].as_array().unwrap().len() == 2
     })
@@ -152,10 +190,10 @@ async fn linked_github_and_wakatime_feed_the_live_board_until_the_user_opts_out(
             .clone()
     };
     assert_eq!(rise("github"), 2);
-    assert_eq!(rise("wakatime"), 600);
+    assert_eq!(rise("wakatime"), 120);
     let days = public_get(&s, "/api/public/activity").await;
     assert_eq!(days["github"]["total"], 5);
-    assert_eq!(days["wakatime"]["total"], 2400);
+    assert_eq!(days["wakatime"]["total"], 120);
 
     assert_eq!(
         patch_me(&s, &cookie, json!({ "public": false }))
@@ -171,14 +209,22 @@ async fn linked_github_and_wakatime_feed_the_live_board_until_the_user_opts_out(
     );
 
     assert_eq!(
-        patch_me(&s, &cookie, json!({ "github": "", "wakatime": "" }))
+        patch_me(&s, &cookie, json!({ "github": "" }))
             .await
             .status(),
         StatusCode::OK
     );
+    let removed = s
+        .session(Method::DELETE, "/api/coding", &cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(removed.status(), StatusCode::NO_CONTENT);
     let mine = s.get_json("/api/activity", &cookie).await;
     assert!(mine["github"]["link"].is_null());
-    assert_eq!(mine["wakatime"]["total"], 0);
+    assert!(mine["wakatime"]["link"].is_null());
+    let revoked = beats(&key, &[5]).await.unwrap();
+    assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -187,18 +233,12 @@ async fn linking_rejects_bad_input_and_stolen_accounts() {
     let s = TestServer::start_with(HashMap::from([
         ("GITHUB_API_URL", up.origin.clone()),
         ("GITHUB_TOKEN", "test-token".into()),
-        ("WAKATIME_ORIGIN", up.origin.clone()),
         ("ACTIVITY_POLL_SECS", "3600".into()),
     ]))
     .await;
     let ada = s.login("ada").await;
     let bob = s.login("bob").await;
-    for bad in [
-        json!({ "github": "-bad-" }),
-        json!({ "github": "a b" }),
-        json!({ "wakatime": "https://evil.test/share/@ada/1a2b3c4d-1111-2222-3333-444455556666.json" }),
-        json!({ "wakatime": format!("{}/api/v1/users/current/summaries", up.origin) }),
-    ] {
+    for bad in [json!({ "github": "-bad-" }), json!({ "github": "a b" })] {
         assert_eq!(
             patch_me(&s, &ada, bad.clone()).await.status(),
             StatusCode::BAD_REQUEST,
@@ -249,6 +289,7 @@ async fn github_linking_is_refused_without_a_server_token() {
     let mine = s.get_json("/api/activity", &cookie).await;
     assert_eq!(mine["github"]["configured"], false);
     assert_eq!(mine["wakatime"]["configured"], true);
+    assert!(mine["wakatime"]["link"].is_null());
 }
 
 #[tokio::test]

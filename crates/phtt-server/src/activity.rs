@@ -1,10 +1,8 @@
-//! Off-harness activity that sits next to token usage: GitHub commits ("updoots") and WakaTime
-//! coding time. A user links an account, the server refreshes one value per day on an interval,
-//! and a rise after the first sync becomes a `delta` the live board can show.
+//! Off-harness activity that sits next to token usage: GitHub commits ("updoots") and coding
+//! time. One value per day, and a rise becomes a `delta` the live board can show.
 //!
-//! GitHub links a public login. The server reads its contribution calendar through GraphQL.
-//! WakaTime links an embeddable "Coding activity" JSON share URL. The URL is retractable, and the
-//! server never holds a WakaTime API key.
+//! GitHub links a public login. The server reads its contribution calendar through GraphQL on an
+//! interval. Coding time is pushed by editor plugins through `heartbeat.rs`, never pulled.
 
 use std::time::Duration;
 
@@ -14,7 +12,6 @@ use axum::Json;
 use chrono::NaiveDate;
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
 use serde_json::{json, Value};
-use url::Url;
 
 use crate::auth::SessionUser;
 use crate::error::ApiError;
@@ -27,7 +24,6 @@ const DAY_MS: i64 = 86_400_000;
 pub const HISTORY_DAYS: i64 = 371;
 /// Upper bounds that keep one bad upstream payload from storing nonsense.
 const MAX_GITHUB_DAY: i64 = 100_000;
-const MAX_WAKATIME_DAY: i64 = 86_400;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -49,26 +45,10 @@ impl Kind {
         Kind::ALL.into_iter().find(|k| k.as_str() == raw)
     }
 
-    /// The stored reference for user input, or `None` when the input is not a valid one.
-    fn normalize(self, origin: &str, input: &str) -> Option<String> {
-        match self {
-            Kind::Github => valid_login(input).then(|| input.to_owned()),
-            Kind::Wakatime => normalize_share_url(origin, input),
-        }
-    }
-
-    /// What the owner sees for a stored reference.
-    pub fn label(self, stored: &str) -> String {
-        match self {
-            Kind::Github => stored.to_owned(),
-            Kind::Wakatime => share_owner(stored).unwrap_or_default(),
-        }
-    }
-
     fn max_day(self) -> i64 {
         match self {
             Kind::Github => MAX_GITHUB_DAY,
-            Kind::Wakatime => MAX_WAKATIME_DAY,
+            Kind::Wakatime => 86_400,
         }
     }
 }
@@ -84,56 +64,21 @@ pub fn valid_login(login: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-/// `<origin>/share/@<name>/<id>.json` rebuilt from parts, so only the exact WakaTime origin and
-/// path shape can ever be fetched. Query strings, fragments, and credentials are dropped.
-fn normalize_share_url(origin: &str, input: &str) -> Option<String> {
-    let (want, got) = (Url::parse(origin).ok()?, Url::parse(input.trim()).ok()?);
-    if got.scheme() != want.scheme()
-        || got.host_str() != want.host_str()
-        || got.port_or_known_default() != want.port_or_known_default()
-        || !got.username().is_empty()
-        || got.password().is_some()
-    {
-        return None;
-    }
-    let mut parts = got.path_segments()?;
-    let (share, owner, file) = (parts.next()?, parts.next()?, parts.next()?);
-    let name = owner.strip_prefix('@')?;
-    let id = file.strip_suffix(".json")?;
-    let word = |s: &str, max: usize| {
-        (1..=max).contains(&s.len())
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-    };
-    (share == "share" && parts.next().is_none() && word(name, 64) && word(id, 64))
-        .then(|| format!("{}/share/@{name}/{id}.json", origin.trim_end_matches('/')))
-}
-
-fn share_owner(stored: &str) -> Option<String> {
-    let url = Url::parse(stored).ok()?;
-    let owner = url.path_segments()?.nth(1)?;
-    Some(owner.to_owned())
-}
-
-/// Validates `input` for `kind` and returns what to store. An empty input means unlink.
-pub fn parse_input(state: &Shared, kind: Kind, input: &str) -> Result<String, ApiError> {
+/// Validates a GitHub login and returns what to store. An empty input means unlink.
+pub fn parse_input(state: &Shared, input: &str) -> Result<String, ApiError> {
     let input = input.trim();
     if input.is_empty() {
         return Ok(String::new());
     }
-    if kind == Kind::Github && state.config.github_token.is_none() {
+    if state.config.github_token.is_none() {
         return Err(ApiError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "GitHub tracking is not set up on this server yet",
         ));
     }
-    kind.normalize(&state.config.wakatime_origin, input)
-        .ok_or_else(|| {
-            ApiError::bad_request(match kind {
-                Kind::Github => "that is not a GitHub username",
-                Kind::Wakatime => "paste the JSON link from wakatime.com/share/embed",
-            })
-        })
+    valid_login(input)
+        .then(|| input.to_owned())
+        .ok_or_else(|| ApiError::bad_request("that is not a GitHub username"))
 }
 
 /// Links `stored` to the user, or unlinks the kind when empty. True when a sync is needed.
@@ -191,7 +136,7 @@ pub fn links(conn: &Connection, user_id: &str) -> rusqlite::Result<Vec<(Kind, St
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows
         .into_iter()
-        .filter_map(|(k, r)| Kind::parse(&k).map(|k| (k, k.label(&r))))
+        .filter_map(|(k, r)| Kind::parse(&k).map(|k| (k, r)))
         .collect())
 }
 
@@ -223,70 +168,32 @@ fn parse_github(body: &Value) -> Result<Vec<(String, i64)>, &'static str> {
         .collect())
 }
 
-/// `(day, seconds)` for every entry of a WakaTime "Coding activity" share JSON.
-fn parse_wakatime(body: &Value) -> Result<Vec<(String, i64)>, &'static str> {
-    let data = body["data"]
-        .as_array()
-        .ok_or("unexpected WakaTime response")?;
-    Ok(data
-        .iter()
-        .filter_map(|d| {
-            let seconds = d["grand_total"]["total_seconds"].as_f64()?;
-            Some((
-                d["range"]["date"].as_str()?.to_owned(),
-                seconds.max(0.0).round() as i64,
-            ))
-        })
-        .collect())
-}
-
-async fn fetch_days(
-    state: &Shared,
-    kind: Kind,
-    stored: &str,
-) -> Result<Vec<(String, i64)>, String> {
-    let request = match kind {
-        Kind::Github => {
-            let token = state
-                .config
-                .github_token
-                .clone()
-                .ok_or("GitHub tracking is not set up")?;
-            state
-                .http
-                .post(format!("{}/graphql", state.config.github_api))
-                .bearer_auth(token)
-                .json(&json!({ "query": QUERY, "variables": { "login": stored } }))
-        }
-        Kind::Wakatime => state.http.get(stored),
-    };
-    let label = if kind == Kind::Github {
-        "GitHub"
-    } else {
-        "WakaTime"
-    };
-    let response = request.send().await.map_err(|e| {
-        tracing::warn!(kind = kind.as_str(), error = %e, "activity request failed");
-        format!("could not reach {label}")
-    })?;
+async fn fetch_days(state: &Shared, login: &str) -> Result<Vec<(String, i64)>, String> {
+    let token = state
+        .config
+        .github_token
+        .clone()
+        .ok_or("GitHub tracking is not set up")?;
+    let response = state
+        .http
+        .post(format!("{}/graphql", state.config.github_api))
+        .bearer_auth(token)
+        .json(&json!({ "query": QUERY, "variables": { "login": login } }))
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::warn!(error = %e, "GitHub request failed");
+            "could not reach GitHub".to_owned()
+        })?;
     if !response.status().is_success() {
-        tracing::warn!(kind = kind.as_str(), status = %response.status(), "activity request rejected");
-        return Err(match (kind, response.status()) {
-            (Kind::Wakatime, StatusCode::NOT_FOUND) => {
-                "that WakaTime link was retracted or is wrong".into()
-            }
-            _ => format!("{label} rejected the request"),
-        });
+        tracing::warn!(status = %response.status(), "GitHub request rejected");
+        return Err("GitHub rejected the request".into());
     }
     let body: Value = response
         .json()
         .await
-        .map_err(|_| format!("unexpected {label} response"))?;
-    match kind {
-        Kind::Github => parse_github(&body),
-        Kind::Wakatime => parse_wakatime(&body),
-    }
-    .map_err(str::to_owned)
+        .map_err(|_| "unexpected GitHub response".to_owned())?;
+    parse_github(&body).map_err(str::to_owned)
 }
 
 /// Upserts one provider's days. A rise after the first sync becomes the day's latest `delta`,
@@ -353,7 +260,9 @@ pub async fn sync_user(state: Shared, user_id: String) {
         .db
         .call(move |conn| {
             Ok(conn
-                .prepare("SELECT kind, ref FROM activity_links WHERE user_id = ?1")?
+                .prepare(
+                    "SELECT kind, ref FROM activity_links WHERE user_id = ?1 AND kind = 'github'",
+                )?
                 .query_map([&id], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect::<rusqlite::Result<Vec<_>>>()?)
         })
@@ -363,7 +272,7 @@ pub async fn sync_user(state: Shared, user_id: String) {
         let Some(kind) = Kind::parse(&kind_name) else {
             continue;
         };
-        let fetched = fetch_days(&state, kind, &stored).await;
+        let fetched = fetch_days(&state, &stored).await;
         let id = user_id.clone();
         let _ = state
             .db
@@ -399,7 +308,7 @@ pub async fn poll_loop(state: Shared) {
             .db
             .call(|conn| {
                 Ok(conn
-                    .prepare("SELECT DISTINCT user_id FROM activity_links")?
+                    .prepare("SELECT DISTINCT user_id FROM activity_links WHERE kind = 'github'")?
                     .query_map([], |r| r.get(0))?
                     .collect::<rusqlite::Result<Vec<_>>>()?)
             })
@@ -478,19 +387,34 @@ pub async fn my_activity(
             let now = now_ms();
             let mut out = serde_json::Map::new();
             for kind in Kind::ALL {
-                let link = conn
-                    .query_row(
-                        "SELECT ref, synced_ms, error FROM activity_links WHERE user_id = ?1 AND kind = ?2",
-                        params![user.user_id, kind.as_str()],
-                        |r| {
-                            Ok(json!({
-                                "account": kind.label(&r.get::<_, String>(0)?),
-                                "synced_ms": r.get::<_, Option<i64>>(1)?,
-                                "error": r.get::<_, Option<String>>(2)?,
-                            }))
-                        },
-                    )
-                    .optional()?;
+                let link = match kind {
+                    Kind::Github => conn
+                        .query_row(
+                            "SELECT ref, synced_ms, error FROM activity_links WHERE user_id = ?1 AND kind = 'github'",
+                            params![user.user_id],
+                            |r| {
+                                Ok(json!({
+                                    "account": r.get::<_, String>(0)?,
+                                    "synced_ms": r.get::<_, Option<i64>>(1)?,
+                                    "error": r.get::<_, Option<String>>(2)?,
+                                }))
+                            },
+                        )
+                        .optional()?,
+                    Kind::Wakatime => conn
+                        .query_row(
+                            "SELECT last_ms FROM heartbeat_tokens WHERE user_id = ?1",
+                            params![user.user_id],
+                            |r| {
+                                Ok(json!({
+                                    "account": "editor plugin",
+                                    "synced_ms": r.get::<_, i64>(0)?,
+                                    "error": null,
+                                }))
+                            },
+                        )
+                        .optional()?,
+                };
                 let mut part = daily(conn, kind, Scope::User(&user.user_id), now)?;
                 part["configured"] = json!(kind != Kind::Github || github_ready);
                 part["link"] = link.unwrap_or(Value::Null);
@@ -506,8 +430,6 @@ pub async fn my_activity(
 mod tests {
     use super::*;
 
-    const ORIGIN: &str = "https://wakatime.com";
-
     #[test]
     fn logins_follow_github_rules() {
         for ok in ["a", "ada-l", "A1", &"a".repeat(39)] {
@@ -515,29 +437,6 @@ mod tests {
         }
         for bad in ["", "-a", "a-", "a--b", "a_b", "a b", "a/b", &"a".repeat(40)] {
             assert!(!valid_login(bad), "{bad}");
-        }
-    }
-
-    #[test]
-    fn share_urls_must_be_the_exact_origin_and_shape() {
-        let id = "1a2b3c4d-1111-2222-3333-444455556666";
-        let good = format!("https://wakatime.com/share/@ada/{id}.json?x=1#top");
-        assert_eq!(
-            normalize_share_url(ORIGIN, &good).as_deref(),
-            Some(format!("https://wakatime.com/share/@ada/{id}.json").as_str())
-        );
-        for bad in [
-            format!("http://wakatime.com/share/@ada/{id}.json"),
-            format!("https://wakatime.com.evil.test/share/@ada/{id}.json"),
-            format!("https://user:pw@wakatime.com/share/@ada/{id}.json"),
-            format!("https://wakatime.com:444/share/@ada/{id}.json"),
-            format!("https://wakatime.com/share/ada/{id}.json"),
-            format!("https://wakatime.com/share/@ada/{id}"),
-            format!("https://wakatime.com/share/@ada/{id}.json/extra"),
-            "https://wakatime.com/api/v1/users/current/summaries".into(),
-            "not a url".into(),
-        ] {
-            assert!(normalize_share_url(ORIGIN, &bad).is_none(), "{bad}");
         }
     }
 
@@ -552,22 +451,5 @@ mod tests {
         );
         let missing = json!({ "data": { "user": null }, "errors": [{ "type": "NOT_FOUND" }] });
         assert_eq!(parse_github(&missing), Err("GitHub user not found"));
-    }
-
-    #[test]
-    fn wakatime_share_json_parses_seconds_per_day() {
-        let ok = json!({ "data": [
-            { "range": { "date": "2026-12-01" }, "grand_total": { "total_seconds": 3600.4 } },
-            { "range": { "date": "2026-12-02" }, "grand_total": { "total_seconds": 0 } },
-            { "range": {}, "grand_total": { "total_seconds": 5 } },
-        ] });
-        assert_eq!(
-            parse_wakatime(&ok).unwrap(),
-            [("2026-12-01".into(), 3600), ("2026-12-02".into(), 0)]
-        );
-        assert_eq!(
-            parse_wakatime(&json!({})),
-            Err("unexpected WakaTime response")
-        );
     }
 }

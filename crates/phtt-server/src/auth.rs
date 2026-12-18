@@ -244,6 +244,47 @@ pub struct CallbackQuery {
 #[derive(Deserialize)]
 struct TokenResponse {
     id_token: Option<String>,
+    access_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UserInfo {
+    sub: String,
+    picture: Option<String>,
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::trusted_picture;
+
+    #[test]
+    fn accepts_only_identity_picture_hosts() {
+        assert!(trusted_picture("https://id.purduehackers.com/avatar/a.svg").is_some());
+        assert!(
+            trusted_picture("https://example.public.blob.vercel-storage.com/avatars/a.webp")
+                .is_some()
+        );
+        for value in [
+            "http://id.purduehackers.com/a",
+            "https://id.purduehackers.com.evil.test/a",
+            "https://user@id.purduehackers.com/a",
+            "https://127.0.0.1/a",
+        ] {
+            assert!(trusted_picture(value).is_none());
+        }
+    }
+}
+
+fn trusted_picture(raw: &str) -> Option<&str> {
+    let url = url::Url::parse(raw).ok()?;
+    let host = url.host_str()?;
+    (url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && raw.len() <= 2048
+        && (host == "id.purduehackers.com" || host.ends_with(".public.blob.vercel-storage.com")))
+    .then_some(raw)
 }
 
 /// `GET /auth/callback`: exchanges the code, verifies the ID token, and starts a session.
@@ -297,24 +338,56 @@ pub async fn callback(
         tracing::warn!(status = %resp.status(), "ID rejected the code exchange");
         return Err(ApiError::unauthorized("sign-in was rejected, start again"));
     }
-    let id_token = resp
-        .json::<TokenResponse>()
-        .await
-        .ok()
-        .and_then(|t| t.id_token)
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::BAD_GATEWAY,
-                "identity provider returned no id_token",
-            )
-        })?;
+    let token_response = resp.json::<TokenResponse>().await.map_err(|_| {
+        ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "identity provider returned invalid tokens",
+        )
+    })?;
+    let id_token = token_response.id_token.ok_or_else(|| {
+        ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            "identity provider returned no id_token",
+        )
+    })?;
     let claims = state.ids.verify(&id_token, &client_id, Some(nonce)).await?;
+    let picture = if let Some(access_token) = token_response.access_token {
+        match state
+            .http
+            .get(format!("{}/oauth2/userinfo", c.id_issuer))
+            .bearer_auth(access_token)
+            .send()
+            .await
+        {
+            Ok(response) if response.status().is_success() => response
+                .json::<UserInfo>()
+                .await
+                .ok()
+                .filter(|info| info.sub == claims.sub)
+                .map(|info| {
+                    info.picture
+                        .and_then(|url| trusted_picture(&url).map(str::to_owned))
+                }),
+            _ => None,
+        }
+    } else {
+        None
+    };
 
     let token = state
         .db
         .call(move |conn| {
             let tx = conn.transaction()?;
             upsert_user(&tx, &claims.sub, &claims.name)?;
+            match picture {
+                Some(Some(picture)) => {
+                    tx.execute("INSERT INTO user_pictures(user_id, url) VALUES (?1, ?2) ON CONFLICT(user_id) DO UPDATE SET url = excluded.url", params![claims.sub, picture])?;
+                }
+                Some(None) => {
+                    tx.execute("DELETE FROM user_pictures WHERE user_id = ?1", [&claims.sub])?;
+                }
+                None => {}
+            }
             let token = create_session(&tx, &claims.sub)?;
             tx.commit()?;
             Ok(token)

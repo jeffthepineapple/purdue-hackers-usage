@@ -87,6 +87,7 @@ impl MockId {
             .route("/jwks", get(jwks))
             .route("/oauth2/authorize", get(authorize))
             .route("/oauth2/token", post(token))
+            .route("/oauth2/userinfo", get(userinfo))
             .route("/device/code", post(device_code))
             .route("/mint", get(mint))
             .with_state(inner.clone());
@@ -206,6 +207,11 @@ async fn token(State(s): State<Arc<Inner>>, Form(f): Form<HashMap<String, String
         }
         _ => fail("unsupported_grant_type"),
     }
+}
+
+async fn userinfo(State(s): State<Arc<Inner>>) -> Json<Value> {
+    let (sub, _) = s.browser_user.lock().unwrap().clone();
+    Json(json!({ "sub": sub, "picture": "https://id.purduehackers.com/avatar/test.svg" }))
 }
 
 async fn device_code(State(s): State<Arc<Inner>>) -> Json<Value> {

@@ -11,6 +11,8 @@ use crate::error::ApiError;
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT, handle TEXT UNIQUE,
     public INTEGER NOT NULL DEFAULT 0, created_ms INTEGER);
+CREATE TABLE IF NOT EXISTS user_pictures(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    url TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, user_id TEXT REFERENCES users ON DELETE CASCADE,
     name TEXT, platform TEXT, cli_version TEXT, token_hash TEXT UNIQUE, created_ms INTEGER,
     last_seen_ms INTEGER, revoked INTEGER DEFAULT 0);
@@ -23,6 +25,10 @@ CREATE TABLE IF NOT EXISTS activity_days(user_id TEXT REFERENCES users ON DELETE
     kind TEXT NOT NULL, day TEXT NOT NULL, value INTEGER NOT NULL, delta INTEGER NOT NULL DEFAULT 0,
     updated_ms INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, kind, day));
 CREATE INDEX IF NOT EXISTS activity_days_recent ON activity_days(updated_ms);
+CREATE TABLE IF NOT EXISTS heartbeat_tokens(user_id TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE, last_ms INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS model_prices(id TEXT PRIMARY KEY, canonical_slug TEXT,
+    input REAL NOT NULL, output REAL NOT NULL, cache_read REAL, cache_write REAL, updated_ms INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS usage(device_id TEXT REFERENCES devices ON DELETE CASCADE, event_id TEXT,
     ts_ms INTEGER, agent TEXT, host TEXT, provider TEXT, model TEXT, input INTEGER, output INTEGER,
     cache_read INTEGER, cache_write INTEGER, reasoning INTEGER, PRIMARY KEY (device_id, event_id));

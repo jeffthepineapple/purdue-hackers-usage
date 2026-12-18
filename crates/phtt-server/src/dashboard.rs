@@ -24,7 +24,7 @@ use crate::Shared;
 /// The `GET /api/me` body for `user_id`.
 pub fn load_me(conn: &Connection, user_id: &str) -> rusqlite::Result<Value> {
     conn.query_row(
-        "SELECT id, name, handle, public FROM users WHERE id = ?1",
+        "SELECT id, name, handle, public, (SELECT url FROM user_pictures WHERE user_id = users.id) FROM users WHERE id = ?1",
         [user_id],
         |r| {
             Ok(json!({ "user": {
@@ -32,6 +32,7 @@ pub fn load_me(conn: &Connection, user_id: &str) -> rusqlite::Result<Value> {
                 "name": r.get::<_, Option<String>>(1)?.unwrap_or_default(),
                 "handle": r.get::<_, Option<String>>(2)?,
                 "public": r.get::<_, i64>(3)? != 0,
+                "picture": r.get::<_, Option<String>>(4)?,
             }}))
         },
     )
@@ -58,8 +59,6 @@ pub struct MeUpdate {
     handle: Option<String>,
     /// A GitHub login to link, or an empty string to unlink.
     github: Option<String>,
-    /// A WakaTime embeddable JSON link to link, or an empty string to unlink.
-    wakatime: Option<String>,
 }
 
 fn valid_handle(handle: &str) -> bool {
@@ -82,13 +81,8 @@ pub async fn update_me(
         }
     }
     let mut linking = Vec::new();
-    for (kind, input) in [
-        (Kind::Github, &body.github),
-        (Kind::Wakatime, &body.wakatime),
-    ] {
-        if let Some(input) = input {
-            linking.push((kind, activity::parse_input(&state, kind, input)?));
-        }
+    if let Some(input) = &body.github {
+        linking.push((Kind::Github, activity::parse_input(&state, input)?));
     }
     let user_id = user.user_id.clone();
     let (me, relinked) = state

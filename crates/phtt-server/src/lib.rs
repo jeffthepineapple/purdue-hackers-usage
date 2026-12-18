@@ -23,8 +23,10 @@ pub mod config;
 mod dashboard;
 pub mod db;
 mod error;
+mod heartbeat;
 mod hub;
 mod idtoken;
+mod pricing;
 mod public;
 mod ratelimit;
 mod stats;
@@ -115,10 +117,15 @@ pub fn router(state: Shared) -> Router {
         .route("/api/stream", get(dashboard::stream))
         .route("/api/stats", get(stats::stats))
         .route("/api/activity", get(activity::my_activity))
+        .route("/api/coding", get(heartbeat::status).delete(heartbeat::delete_token))
+        .route("/api/coding/token", post(heartbeat::create_token))
+        .route("/api/coding/users/current/heartbeats", post(heartbeat::single))
+        .route("/api/coding/users/current/heartbeats.bulk", post(heartbeat::bulk))
         .route("/api/leaderboard", get(stats::leaderboard))
         .route("/api/public/live", get(public::live))
         .route("/api/public/summary", get(public::summary))
         .route("/api/public/activity", get(public::activity_days))
+        .route("/api/prices", get(pricing::list))
         .fallback(web::fallback)
         .layer(axum::middleware::map_response(web::security_headers))
         .layer(CompressionLayer::new())
@@ -141,6 +148,7 @@ pub async fn serve(
 ) -> std::io::Result<()> {
     let app = router(state.clone());
     tokio::spawn(activity::poll_loop(state.clone()));
+    tokio::spawn(pricing::poll_loop(state.clone()));
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

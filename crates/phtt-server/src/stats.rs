@@ -290,7 +290,7 @@ pub async fn leaderboard(
         .call(move |conn| {
             let rows = conn
                 .prepare(&format!(
-                    "SELECT us.handle, {TOTAL}, {SUMS}
+                    "SELECT us.handle, {TOTAL}, {SUMS}, (SELECT url FROM user_pictures WHERE user_id = us.id)
                      FROM usage u JOIN devices d ON d.id = u.device_id JOIN users us ON us.id = d.user_id
                      WHERE us.public = 1 AND us.handle IS NOT NULL AND u.ts_ms >= ?1
                      GROUP BY us.id ORDER BY {TOTAL} DESC, us.handle LIMIT 100"
@@ -304,6 +304,7 @@ pub async fn leaderboard(
                         "output": sums.output,
                         "cache_read": sums.cache_read,
                         "cache_write": sums.cache_write,
+                        "picture": r.get::<_, Option<String>>(7)?,
                     }))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;

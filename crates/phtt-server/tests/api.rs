@@ -572,8 +572,8 @@ async fn leaderboard_lists_only_public_users_with_handles() {
     assert_eq!(
         board,
         json!({ "range": "7d", "entries": [
-            { "handle": "dave", "total": 71, "input": 70, "output": 1, "cache_read": 0, "cache_write": 0 },
-            { "handle": "alice", "total": 51, "input": 50, "output": 1, "cache_read": 0, "cache_write": 0 },
+            { "handle": "dave", "total": 71, "input": 70, "output": 1, "cache_read": 0, "cache_write": 0, "picture": "https://id.purduehackers.com/avatar/test.svg" },
+            { "handle": "alice", "total": 51, "input": 50, "output": 1, "cache_read": 0, "cache_write": 0, "picture": "https://id.purduehackers.com/avatar/test.svg" },
         ] })
     );
     let day = s
@@ -592,7 +592,7 @@ async fn profile_handles_are_validated_and_unique() {
     let me = s.get_json("/api/me", &alice).await;
     assert_eq!(
         me,
-        json!({ "user": { "id": "alice", "name": "alice", "handle": null, "public": false } })
+        json!({ "user": { "id": "alice", "name": "alice", "handle": null, "public": false, "picture": "https://id.purduehackers.com/avatar/test.svg" } })
     );
 
     let set = |cookie: &str, body: Value| {
@@ -605,7 +605,7 @@ async fn profile_handles_are_validated_and_unique() {
         .unwrap();
     assert_eq!(
         res.json::<Value>().await.unwrap()["user"],
-        json!({ "id": "alice", "name": "alice", "handle": "ada", "public": true })
+        json!({ "id": "alice", "name": "alice", "handle": "ada", "public": true, "picture": "https://id.purduehackers.com/avatar/test.svg" })
     );
     assert_eq!(
         set(&bob, json!({ "handle": "ada" }))
