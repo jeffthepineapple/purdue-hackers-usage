@@ -8,6 +8,8 @@ Environment=PUBLIC_URL=https://tokens.phack.sh
 Environment=BIND=127.0.0.1:18787
 Environment=DATABASE_PATH=/proj/tokens/data/phtt.db
 Environment=CLIENT_IP_HEADER=X-Forwarded-For
+# Secrets such as GITHUB_TOKEN live here, one KEY=value per line, mode 600. Missing is fine.
+EnvironmentFile=-/proj/tokens/.config/phtt/server.env
 ExecStart=/proj/tokens/bin/phtt-server
 Restart=on-failure
 RestartSec=3

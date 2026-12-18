@@ -118,3 +118,15 @@ sudo -u p-tokens rm /proj/tokens/data/backup.db
 ```
 
 To restore, stop the service, put the backup at `/proj/tokens/data/phtt.db`, and start it again.
+
+## Setting `GITHUB_TOKEN` on the shared server
+
+The unit reads `/proj/tokens/.config/phtt/server.env`, which is not in the repo. As `p-tokens`:
+
+```sh
+mkdir -p ~/.config/phtt && chmod 700 ~/.config/phtt
+( umask 077; printf 'GITHUB_TOKEN=%s\n' 'ghp_yourtoken' > ~/.config/phtt/server.env )
+systemctl --user restart phtt-server.service
+```
+
+Create the token at github.com/settings/tokens (classic, no scopes ticked) or a fine-grained token with no extra permissions.
