@@ -6,7 +6,7 @@
 @font-face { font-family: 'PolySans'; font-weight: 700; font-display: swap; src: url('fonts/PolySans-Bulky.woff2') format('woff2'); }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --mono: 'Inconsolata', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --sans: 'PolySans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --pixel: 'Pixel Hackers', 'Inconsolata', monospace;
@@ -33,27 +33,26 @@
   --c-dither-bg: #fff;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #000;
-    --fg: #fff;
-    --card: #0d0d0d;
-    --muted: #1a1a1a;
-    --fg-soft: #b3b3b3;
-    --rule: #4d4d4d;
-    --primary: #fcd202;
-    --on-primary: #000;
-    --link: #fcd202;
-    --danger: #ff8a80;
-    --ring: #fff;
-    --flash: #7d3bff;
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #000;
+  --fg: #fff;
+  --card: #0d0d0d;
+  --muted: #1a1a1a;
+  --fg-soft: #b3b3b3;
+  --rule: #4d4d4d;
+  --primary: #fcd202;
+  --on-primary: #000;
+  --link: #fcd202;
+  --danger: #ff8a80;
+  --ring: #fff;
+  --flash: #7d3bff;
 
-    --c-input: #7688ff;
-    --c-output: #fcd202;
-    --c-cache_read: #01beb2;
-    --c-cache_write: #efb9ff;
-    --c-dither-bg: #0d0d0d;
-  }
+  --c-input: #7688ff;
+  --c-output: #fcd202;
+  --c-cache_read: #01beb2;
+  --c-cache_write: #efb9ff;
+  --c-dither-bg: #0d0d0d;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -107,6 +106,11 @@ a { color: var(--link); }
 .nav-ext:hover { color: var(--fg); border-color: var(--fg); border-style: solid; }
 .nav-ext svg { flex: none; }
 .top-nav[hidden] { display: none; }
+.theme-toggle { order: 9; display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; color: var(--fg); background: var(--card); border: 1px solid var(--fg); cursor: pointer; transition: background-color 120ms var(--ease), color 120ms var(--ease); }
+.theme-toggle:hover { background: var(--fg); color: var(--bg); }
+.theme-toggle svg { grid-area: 1 / 1; }
+.theme-toggle .i-sun, :root[data-theme='dark'] .theme-toggle .i-moon { display: none; }
+:root[data-theme='dark'] .theme-toggle .i-sun { display: block; }
 .glider { color: var(--primary); flex: none; }
 .dither-rule { height: 6px; background: repeating-conic-gradient(var(--rule) 0 25%, transparent 0 50%) 0 0 / 4px 4px; }
 .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
