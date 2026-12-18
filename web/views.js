@@ -30,7 +30,7 @@ export function renderBars(list, rows, label) {
   );
 }
 
-const LEADERBOARD_REFRESH_MS = 5 * 60 * 1000;
+const LEADERBOARD_REFRESH_MS = 10 * 1000;
 
 /**
  * The public leaderboard: a podium for the top three, then a ranked table with share bars.
@@ -118,5 +118,6 @@ export function createLeaderboard({ myHandle = () => null, isLive = () => false,
     refresh();
   });
   setInterval(() => document.visibilityState === 'visible' && refresh(), LEADERBOARD_REFRESH_MS);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
   return { el, refresh, rerender: render };
 }

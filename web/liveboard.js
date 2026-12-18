@@ -110,6 +110,7 @@ export function createLiveBoard({ myHandle = () => null, onData } = {}) {
     start() {
       poll();
       setInterval(() => document.visibilityState === 'visible' && poll(), POLL_MS);
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && poll());
     },
   };
 }

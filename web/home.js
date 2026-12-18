@@ -7,7 +7,7 @@ import { currentUser, mountHeader } from './shell.js';
 import { createLiveBoard } from './liveboard.js';
 import { createLeaderboard, renderBars } from './views.js';
 
-const SLOW_POLL_MS = 5 * 60 * 1000;
+const SLOW_POLL_MS = 30 * 1000;
 
 const SERIES_INFO = {
   github: {
@@ -124,7 +124,9 @@ async function init() {
   loadActivity();
   loadMonth();
   board.refresh();
-  setInterval(() => document.visibilityState === 'visible' && (loadActivity(), loadMonth()), SLOW_POLL_MS);
+  const slow = () => document.visibilityState === 'visible' && (loadActivity(), loadMonth());
+  setInterval(slow, SLOW_POLL_MS);
+  document.addEventListener('visibilitychange', slow);
 
   try {
     state.me = await currentUser();
