@@ -23,6 +23,7 @@ pub mod config;
 mod dashboard;
 pub mod db;
 mod error;
+mod gh_events;
 mod heartbeat;
 mod hub;
 mod idtoken;
@@ -148,6 +149,7 @@ pub async fn serve(
 ) -> std::io::Result<()> {
     let app = router(state.clone());
     tokio::spawn(activity::poll_loop(state.clone()));
+    tokio::spawn(gh_events::poll_loop(state.clone()));
     tokio::spawn(pricing::poll_loop(state.clone()));
     axum::serve(
         listener,

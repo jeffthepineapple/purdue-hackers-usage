@@ -7,9 +7,23 @@ const POLL_MS = 10_000;
 const TIME = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
 const MODES = { live: 'Live', connecting: 'Connecting', offline: 'Offline' };
 
+const GITHUB = {
+  push: (n) => ['pushed ', `+${exact(n)} ${n === 1 ? 'commit' : 'commits'}`],
+  pr_opened: () => ['opened ', 'a pull request'],
+  pr_merged: () => ['merged ', 'a pull request'],
+  review: () => ['reviewed ', 'a pull request'],
+  issue: () => ['opened ', 'an issue'],
+  comment: () => ['commented ', 'on GitHub'],
+  release: () => ['published ', 'a release'],
+  repo: () => ['created ', 'a repo'],
+};
+
 function eventLine(e, me) {
   const who = h('strong', { class: e.handle === me ? 'you' : null }, e.handle);
-  if (e.kind === 'github') return [who, ' pushed ', h('span', { class: 'amt' }, `+${exact(e.delta)} ${e.delta === 1 ? 'commit' : 'commits'}`)];
+  if (e.kind === 'github') {
+    const [verb, what] = (GITHUB[e.what] ?? GITHUB.push)(e.delta);
+    return [who, ` ${verb}`, h('span', { class: 'amt' }, what)];
+  }
   if (e.kind === 'wakatime') return [who, ' coded ', h('span', { class: 'amt' }, `+${duration(e.delta)}`)];
   return [who, ' used ', h('span', { class: 'model' }, e.model ?? 'a model'), ' ', h('span', { class: 'amt' }, `+${compact(e.tokens)} tokens`)];
 }

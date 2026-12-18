@@ -25,6 +25,7 @@ pub struct Config {
     pub github_token: Option<String>,
     /// Seconds between refreshes of every linked GitHub account.
     pub activity_poll_secs: u64,
+    pub github_events_poll_secs: u64,
 }
 
 impl Config {
@@ -72,6 +73,14 @@ impl Config {
                 .trim_end_matches('/')
                 .to_string(),
             github_token: get("GITHUB_TOKEN"),
+            github_events_poll_secs: match get("GITHUB_EVENTS_POLL_SECS") {
+                None => 60,
+                Some(v) => v
+                    .parse()
+                    .ok()
+                    .filter(|n| *n >= 1)
+                    .context("GITHUB_EVENTS_POLL_SECS must be a whole number of seconds")?,
+            },
             activity_poll_secs: match get("ACTIVITY_POLL_SECS") {
                 None => 900,
                 Some(v) => v

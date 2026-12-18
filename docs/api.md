@@ -176,7 +176,7 @@ Counts are self-reported by each collector and the dashboard says so.
   "feed":  [ { "handle": "ada", "kind": "tokens", "at_ms": 0, "model": "gpt-5.5", "tokens": 0 },
              { "handle": "ada", "kind": "github", "at_ms": 0, "delta": 2 } ] }
 ```
-`feed.kind` is `tokens`, `github` (new commits) or `wakatime` (new seconds of coding).
+`feed.kind` is `tokens`, `github` or `wakatime` (new seconds of coding). A `github` row has `what` (`push`, `pr_opened`, `pr_merged`, `review`, `issue`, `comment`, `release` or `repo`) and `delta`, the commit count for a push and 1 otherwise. They come from the linked account's public events, so private repos never show. Only the kind, count and time are kept.
 
 `GET /api/public/summary?range=24h|7d|30d|all` returns anonymous totals across everyone, opted in or not: `participants`, `totals`, `by_day` and the top 30 `by_model`. Cached for 30 seconds.
 
@@ -208,9 +208,10 @@ base64url, stored as SHA-256 only.
 | `DATABASE_PATH` | `./phtt.db` | SQLite file. |
 | `PHTT_CLI_CLIENT_ID` | value in `phtt-core` | Expected `aud` of pairing ID tokens. |
 | `ID_ISSUER` | value in `phtt-core` | Expected `iss`; JWKS and endpoints derive from it. |
-| `GITHUB_TOKEN` | unset | A GitHub token with no scopes, used for the GraphQL contribution calendar. Without it GitHub linking returns 503. |
+| `GITHUB_TOKEN` | unset | A GitHub token with no scopes, used for the GraphQL contribution calendar and the public events feed. Without it GitHub linking returns 503. |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub API base, for tests. |
-| `ACTIVITY_POLL_SECS` | `900` | How often linked GitHub accounts are re-read. |
+| `ACTIVITY_POLL_SECS` | `900` | How often linked GitHub accounts' contribution calendars are re-read. |
+| `GITHUB_EVENTS_POLL_SECS` | `60` | How often linked GitHub accounts' public events are read for the live feed. |
 
 ## Release artifacts (installer and `phtt update` contract)
 

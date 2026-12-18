@@ -169,7 +169,7 @@ function liveBoard(signedIn) {
   for (let i = 0; i < 14; i++) {
     const u = users[i % users.length];
     const at_ms = minute(now - (i * 70_000 + 30_000));
-    if (i % 5 === 4) feed.push({ handle: u.handle, kind: i % 2 ? 'github' : 'wakatime', at_ms, delta: i % 2 ? 2 : 2700 });
+    if (i % 5 === 4) feed.push({ handle: u.handle, kind: i % 2 ? 'github' : 'wakatime', what: ['push', 'pr_opened', 'pr_merged', 'review'][i % 4], at_ms, delta: i % 2 ? 2 : 2700 });
     else feed.push({ handle: u.handle, kind: 'tokens', at_ms, model: u.model, tokens: Math.round(rand() * 90_000 + 2000) });
   }
   const tokens = users.reduce((s, u) => s + u.recent, 0);

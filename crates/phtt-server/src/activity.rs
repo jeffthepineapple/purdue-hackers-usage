@@ -98,6 +98,7 @@ pub fn set_link(
             "DELETE FROM activity_days WHERE user_id = ?1 AND kind = ?2",
             params![user_id, kind_name],
         )?;
+        conn.execute("DELETE FROM github_events WHERE user_id = ?1", [user_id])?;
         return Ok(false);
     }
     let current: Option<String> = conn
@@ -114,6 +115,7 @@ pub fn set_link(
         "DELETE FROM activity_days WHERE user_id = ?1 AND kind = ?2",
         params![user_id, kind_name],
     )?;
+    conn.execute("DELETE FROM github_events WHERE user_id = ?1", [user_id])?;
     match conn.execute(
         "INSERT INTO activity_links(user_id, kind, ref) VALUES (?1, ?2, ?3)
          ON CONFLICT(user_id, kind) DO UPDATE SET ref = excluded.ref, synced_ms = NULL, error = NULL",
@@ -356,12 +358,13 @@ pub fn daily(conn: &Connection, kind: Kind, scope: Scope, now: i64) -> Result<Va
     }))
 }
 
-/// Opted-in rises since `since_ms`, newest first: `{handle, kind, delta, at_ms}`.
+/// Opted-in activity since `since_ms`, newest first: `{handle, kind, delta, at_ms}`. GitHub rows
+/// come from the events feed and carry a `what`. Calendar rises for GitHub stay off the feed.
 pub fn recent(conn: &Connection, since_ms: i64, limit: i64) -> Result<Vec<Value>, ApiError> {
-    Ok(conn
+    let mut out = conn
         .prepare(
             "SELECT us.handle, a.kind, a.delta, a.updated_ms FROM activity_days a JOIN users us ON us.id = a.user_id
-             WHERE us.public = 1 AND us.handle IS NOT NULL AND a.delta > 0 AND a.updated_ms >= ?1
+             WHERE us.public = 1 AND us.handle IS NOT NULL AND a.kind != 'github' AND a.delta > 0 AND a.updated_ms >= ?1
              ORDER BY a.updated_ms DESC LIMIT ?2",
         )?
         .query_map(params![since_ms, limit], |r| {
@@ -372,7 +375,25 @@ pub fn recent(conn: &Connection, since_ms: i64, limit: i64) -> Result<Vec<Value>
                 "at_ms": r.get::<_, i64>(3)?,
             }))
         })?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let events = conn
+        .prepare(
+            "SELECT us.handle, e.what, e.n, e.at_ms FROM github_events e JOIN users us ON us.id = e.user_id
+             WHERE us.public = 1 AND us.handle IS NOT NULL AND e.at_ms >= ?1
+             ORDER BY e.at_ms DESC LIMIT ?2",
+        )?
+        .query_map(params![since_ms, limit], |r| {
+            Ok(json!({
+                "handle": r.get::<_, String>(0)?,
+                "kind": "github",
+                "what": r.get::<_, String>(1)?,
+                "delta": r.get::<_, i64>(2)?,
+                "at_ms": r.get::<_, i64>(3)?,
+            }))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    out.extend(events);
+    Ok(out)
 }
 
 /// `GET /api/activity`: the caller's link state and daily values for each provider.

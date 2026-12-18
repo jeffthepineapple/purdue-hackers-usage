@@ -117,6 +117,7 @@ async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_ou
         ("GITHUB_API_URL", up.origin.clone()),
         ("GITHUB_TOKEN", "test-token".into()),
         ("ACTIVITY_POLL_SECS", "1".into()),
+        ("GITHUB_EVENTS_POLL_SECS", "1".into()),
     ]))
     .await;
     let day = today();
@@ -169,6 +170,12 @@ async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_ou
     );
 
     up.set_github(&day, 5);
+    let at = chrono::Utc::now().to_rfc3339();
+    up.set_events(vec![
+        json!({ "id": "e1", "type": "PushEvent", "created_at": at, "repo": { "name": "secret/repo" },
+                "payload": { "size": 3, "distinct_size": 2, "commits": [{ "message": "private words" }] } }),
+        json!({ "id": "e2", "type": "WatchEvent", "created_at": at, "payload": {} }),
+    ]);
     let sent = beats(&key, &[120, 60, 0]).await.unwrap();
     assert_eq!(sent.status(), StatusCode::CREATED);
     let sent: Value = sent.json().await.unwrap();
@@ -191,6 +198,17 @@ async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_ou
     };
     assert_eq!(rise("github"), 2);
     assert_eq!(rise("wakatime"), 120);
+    let push = live["feed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "github")
+        .unwrap();
+    assert_eq!(push["what"], "push");
+    assert!(
+        !live.to_string().contains("secret"),
+        "repo and message never leave the server"
+    );
     let days = public_get(&s, "/api/public/activity").await;
     assert_eq!(days["github"]["total"], 5);
     assert_eq!(days["wakatime"]["total"], 120);

@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS activity_days(user_id TEXT REFERENCES users ON DELETE
     kind TEXT NOT NULL, day TEXT NOT NULL, value INTEGER NOT NULL, delta INTEGER NOT NULL DEFAULT 0,
     updated_ms INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, kind, day));
 CREATE INDEX IF NOT EXISTS activity_days_recent ON activity_days(updated_ms);
+CREATE TABLE IF NOT EXISTS github_events(user_id TEXT REFERENCES users ON DELETE CASCADE,
+    event_id TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, at_ms INTEGER NOT NULL,
+    PRIMARY KEY (user_id, event_id));
+CREATE INDEX IF NOT EXISTS github_events_recent ON github_events(at_ms);
 CREATE TABLE IF NOT EXISTS heartbeat_tokens(user_id TEXT PRIMARY KEY REFERENCES users ON DELETE CASCADE,
     token_hash TEXT NOT NULL UNIQUE, last_ms INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS model_prices(id TEXT PRIMARY KEY, canonical_slug TEXT,

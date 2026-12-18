@@ -12,7 +12,8 @@ persistent volume and one public https origin.
 | `DATABASE_PATH` | `./phtt.db` | SQLite file (the image uses `/data/phtt.db`) |
 | `PHTT_CLI_CLIENT_ID`, `ID_ISSUER` | built in | Only change these when testing against another identity provider |
 | `GITHUB_TOKEN` | unset | Optional. A GitHub token with no scopes. Enables GitHub commit tracking. Without it, linking a GitHub account returns 503 and everything else works |
-| `ACTIVITY_POLL_SECS` | `900` | Optional. How often linked GitHub accounts are re-read |
+| `ACTIVITY_POLL_SECS` | `900` | Optional. How often linked GitHub accounts' contribution calendars are re-read |
+| `GITHUB_EVENTS_POLL_SECS` | `60` | Optional. How often linked GitHub accounts' public events (pushes, PRs, reviews) are read for the live feed |
 
 ### Why `PUBLIC_URL` must be exact
 
