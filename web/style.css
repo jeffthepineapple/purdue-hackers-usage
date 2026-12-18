@@ -474,3 +474,20 @@ input[type='text'].wide { max-width: 520px; }
 }
 
 [hidden] { display: none !important; }
+
+/* ---------- setup guide ---------- */
+.steps-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.steps-list > li { border-top: 1px solid var(--rule); }
+.step-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; background: none; border: 0; color: var(--fg); font: 600 15px var(--mono); text-align: left; cursor: pointer; }
+.step-mark { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--fg); color: transparent; }
+.step-mark svg { display: block; }
+li[data-done='true'] .step-mark { background: var(--primary); border-color: var(--primary); color: var(--bg); }
+.step-title { flex: 1; min-width: 0; }
+.step-state { font: 13px var(--mono); color: var(--fg-soft); }
+.step-body { padding: 0 0 18px 36px; max-width: 640px; }
+.step-body .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.step-body input[type='text'] { flex: 1 1 200px; min-width: 0; }
+.howto-list { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
+.plain { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.linklike { background: none; border: 0; padding: 0; color: var(--fg); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (max-width: 520px) { .step-body { padding-left: 0; } }
