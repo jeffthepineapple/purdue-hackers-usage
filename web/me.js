@@ -211,6 +211,7 @@ function renderSetup() {
     head.setAttribute('aria-expanded', String(isOpen));
     $('.step-state', li).textContent = st.done ? st.note : saved.skipped.includes(name) ? 'skipped' : '';
     $('.step-body', li).hidden = !isOpen;
+    for (const b of li.querySelectorAll('[data-skip]')) b.hidden = st.done;
   }
   $('#setup-install-wait').hidden = status.install.done;
   renderNotice();
