@@ -117,7 +117,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/stream", get(dashboard::stream))
         .route("/api/stats", get(stats::stats))
         .route("/api/activity", get(activity::my_activity))
-        .route("/api/coding", get(heartbeat::status).delete(heartbeat::delete_token))
+        .route("/api/coding", get(heartbeat::status).patch(heartbeat::set_enabled).delete(heartbeat::delete_token))
         .route("/api/coding/token", post(heartbeat::create_token))
         .route("/api/coding/users/current/heartbeats", post(heartbeat::single))
         .route("/api/coding/users/current/heartbeats.bulk", post(heartbeat::bulk))

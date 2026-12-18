@@ -188,6 +188,7 @@ function activityDays(kind) {
 }
 
 const links = { github: null, wakatime: null };
+let codingEnabled = true;
 const linkDays = {};
 function activity() {
   const out = {};
@@ -195,7 +196,7 @@ function activity() {
     const days = links[kind] ? (linkDays[kind] ??= activityDays(kind)) : [];
     out[kind] = {
       configured: kind !== 'github' || process.env.DEV_GITHUB !== '0',
-      link: links[kind] ? { account: links[kind], synced_ms: Date.now() - 4 * 60_000, error: null } : null,
+      link: links[kind] ? { account: links[kind], synced_ms: Date.now() - 4 * 60_000, error: null, enabled: kind === 'wakatime' ? codingEnabled : undefined } : null,
       since_ms: Date.now() - 365 * DAY,
       total: days.reduce((s, d) => s + d.value, 0),
       days,
@@ -313,6 +314,10 @@ async function handle(req, res) {
     if (path === '/api/coding/token' && req.method === 'POST') {
       links.wakatime = 'editor plugin';
       return json(res, 200, { token: 'phtt_wk_demo_key_for_the_mock_server', api_url: `${url.origin}/api/coding` });
+    }
+    if (path === '/api/coding' && req.method === 'PATCH') {
+      codingEnabled = !!(await readBody(req)).enabled;
+      return json(res, 204, undefined);
     }
     if (path === '/api/coding' && req.method === 'DELETE') {
       links.wakatime = null;

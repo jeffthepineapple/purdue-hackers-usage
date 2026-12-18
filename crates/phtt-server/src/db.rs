@@ -64,6 +64,18 @@ impl Db {
             if i == 0 {
                 conn.pragma_update(None, "journal_mode", "WAL")?;
                 conn.execute_batch(SCHEMA).context("creating schema")?;
+                // Added after the first release; a second run finds the column and does nothing.
+                let has: bool = conn.query_row(
+                    "SELECT COUNT(*) > 0 FROM pragma_table_info('heartbeat_tokens') WHERE name = 'enabled'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                if !has {
+                    conn.execute_batch(
+                        "ALTER TABLE heartbeat_tokens ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
+                    )
+                    .context("migrating heartbeat_tokens")?;
+                }
             }
             conns.push(Mutex::new(conn));
         }
@@ -101,5 +113,35 @@ impl Pool {
         self.conns[start % n]
             .lock()
             .unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_a_database_from_before_the_pause_switch_adds_the_column() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.db");
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(
+            "CREATE TABLE heartbeat_tokens(user_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, last_ms INTEGER NOT NULL DEFAULT 0);
+             INSERT INTO heartbeat_tokens VALUES ('u', 'h', 5);",
+        )
+        .unwrap();
+        drop(old);
+        for _ in 0..2 {
+            Db::open(&path, 1).unwrap();
+        }
+        let conn = Connection::open(&path).unwrap();
+        let on: i64 = conn
+            .query_row(
+                "SELECT enabled FROM heartbeat_tokens WHERE user_id = 'u'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(on, 1);
     }
 }

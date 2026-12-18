@@ -579,9 +579,13 @@ function renderLinks() {
 function renderCoding() {
   const link = state.activity?.wakatime?.link;
   $('#coding-remove').hidden = !link;
+  $('#coding-toggle-row').hidden = !link;
+  $('#coding-enabled').checked = link?.enabled !== false;
   $('#coding-make').textContent = link ? 'Replace key' : 'Make a key';
   $('#coding-help').textContent = link
-    ? link.synced_ms
+    ? link.enabled === false
+      ? 'Paused. Your editor can keep sending, but nothing is recorded until you turn this back on.'
+      : link.synced_ms
       ? `Connected. Last heartbeat ${relTime(link.synced_ms)}.`
       : 'Key made. Waiting for the first heartbeat from your editor.'
     : 'Editor plugins in the WakaTime format can report here instead of wakatime.com. Only the time of each heartbeat is kept. File names, projects and languages are dropped. Make a key, then paste the lines below into ~/.wakatime.cfg.';
@@ -598,6 +602,16 @@ async function makeCodingKey() {
   } catch (err) {
     if (!onAuthLost(err)) setText($('#settings-msg'), err.message);
   }
+}
+
+async function setCodingEnabled(e) {
+  try {
+    await api('/api/coding', { method: 'PATCH', body: { enabled: e.target.checked } });
+    toast(e.target.checked ? 'Recording coding time' : 'Coding time paused');
+  } catch (err) {
+    if (!onAuthLost(err)) setText($('#settings-msg'), err.message);
+  }
+  await loadActivity();
 }
 
 async function removeCodingKey() {
@@ -700,6 +714,7 @@ function wire() {
   $('#unlink-github').addEventListener('click', unlinkGithub);
   $('#coding-make').addEventListener('click', makeCodingKey);
   $('#coding-remove').addEventListener('click', removeCodingKey);
+  $('#coding-enabled').addEventListener('change', setCodingEnabled);
   $('#delete-account').addEventListener('click', deleteAccount);
   new ResizeObserver(() => state.stats && !$('#panel-stats').hidden && renderStats()).observe($('#chart'));
 }

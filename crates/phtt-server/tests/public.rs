@@ -214,6 +214,21 @@ async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_ou
             .status(),
         StatusCode::OK
     );
+    let pause = |on: bool| {
+        s.session(Method::PATCH, "/api/coding", &cookie)
+            .json(&json!({ "enabled": on }))
+            .send()
+    };
+    assert_eq!(pause(false).await.unwrap().status(), StatusCode::NO_CONTENT);
+    let held = beats(&key, &[30, 0]).await.unwrap();
+    assert_eq!(held.status(), StatusCode::CREATED);
+    let mine = s.get_json("/api/activity", &cookie).await;
+    assert_eq!(
+        mine["wakatime"]["total"], 120,
+        "paused heartbeats are dropped"
+    );
+    assert_eq!(mine["wakatime"]["link"]["enabled"], false);
+    assert_eq!(pause(true).await.unwrap().status(), StatusCode::NO_CONTENT);
     let removed = s
         .session(Method::DELETE, "/api/coding", &cookie)
         .send()

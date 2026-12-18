@@ -99,7 +99,9 @@ The claim is self-reported and unverified, and the first user to claim an accoun
 ### Coding time (WakaTime-compatible)
 Editor plugins that speak the WakaTime heartbeat protocol can report here instead of wakatime.com. Nothing is sent to WakaTime.
 
-`POST /api/coding/token` (signed in) makes or replaces the caller's key and returns `{ "token": "phtt_wk_...", "api_url": "https://host/api/coding" }`. The token is shown once. `GET /api/coding` returns `{ "api_url", "connected", "last_ms" }`. `DELETE /api/coding` removes the key and keeps recorded days.
+`PATCH /api/coding` with `{ "enabled": false }` pauses recording: heartbeats still get a 2xx so plugins do not retry, but nothing is kept. `true` resumes. 404 without a key. Making a new key resumes it.
+
+`POST /api/coding/token` (signed in) makes or replaces the caller's key and returns `{ "token": "phtt_wk_...", "api_url": "https://host/api/coding" }`. The token is shown once. `GET /api/coding` returns `{ "api_url", "connected", "enabled", "last_ms" }`. `DELETE /api/coding` removes the key and keeps recorded days.
 
 The user puts the result in `~/.wakatime.cfg`:
 ```ini

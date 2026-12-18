@@ -180,15 +180,19 @@ async fn authenticate_and_record(
     state
         .db
         .call(move |conn| {
-            let user_id: Option<String> = conn
+            let row: Option<(String, bool)> = conn
                 .query_row(
-                    "SELECT user_id FROM heartbeat_tokens WHERE token_hash = ?1",
+                    "SELECT user_id, enabled FROM heartbeat_tokens WHERE token_hash = ?1",
                     [hash],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0)),
                 )
                 .optional()?;
-            let user_id =
-                user_id.ok_or_else(|| ApiError::unauthorized("missing or invalid API key"))?;
+            let (user_id, enabled) =
+                row.ok_or_else(|| ApiError::unauthorized("missing or invalid API key"))?;
+            if !enabled {
+                // Accepted so the plugin does not queue and retry, but nothing is kept.
+                return Ok(0);
+            }
             record(conn, &user_id, times, now_ms())
         })
         .await?;
@@ -230,21 +234,50 @@ pub async fn status(
     user: SessionUser,
 ) -> Result<Json<Value>, ApiError> {
     let url = api_url(&state);
-    let last: Option<i64> = state
+    let row: Option<(i64, bool)> = state
         .db
         .call(move |conn| {
             Ok(conn
                 .query_row(
-                    "SELECT last_ms FROM heartbeat_tokens WHERE user_id = ?1",
+                    "SELECT last_ms, enabled FROM heartbeat_tokens WHERE user_id = ?1",
                     [&user.user_id],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get::<_, i64>(1)? != 0)),
                 )
                 .optional()?)
         })
         .await?;
-    Ok(Json(
-        json!({ "api_url": url, "connected": last.is_some(), "last_ms": last.filter(|l| *l > 0) }),
-    ))
+    Ok(Json(json!({
+        "api_url": url,
+        "connected": row.is_some(),
+        "enabled": row.is_some_and(|r| r.1),
+        "last_ms": row.map(|r| r.0).filter(|l| *l > 0),
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct Toggle {
+    enabled: bool,
+}
+
+/// `PATCH /api/coding`: pauses or resumes recording. The key keeps working and recorded days stay.
+pub async fn set_enabled(
+    State(state): State<Shared>,
+    user: SessionUser,
+    Json(body): Json<Toggle>,
+) -> Result<StatusCode, ApiError> {
+    let changed = state
+        .db
+        .call(move |conn| {
+            Ok(conn.execute(
+                "UPDATE heartbeat_tokens SET enabled = ?2 WHERE user_id = ?1",
+                params![user.user_id, body.enabled as i64],
+            )?)
+        })
+        .await?;
+    if changed == 0 {
+        return Err(ApiError::not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /api/coding/token`: makes or replaces the caller's token. It is shown once.
@@ -259,7 +292,7 @@ pub async fn create_token(
         .call(move |conn| {
             Ok(conn.execute(
                 "INSERT INTO heartbeat_tokens(user_id, token_hash, last_ms) VALUES (?1, ?2, 0)
-                 ON CONFLICT(user_id) DO UPDATE SET token_hash = ?2",
+                 ON CONFLICT(user_id) DO UPDATE SET token_hash = ?2, enabled = 1",
                 params![user.user_id, hash],
             )?)
         })
@@ -291,7 +324,7 @@ mod tests {
     fn conn() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
-            "CREATE TABLE heartbeat_tokens(user_id TEXT PRIMARY KEY, token_hash TEXT UNIQUE, last_ms INTEGER NOT NULL DEFAULT 0);
+            "CREATE TABLE heartbeat_tokens(user_id TEXT PRIMARY KEY, token_hash TEXT UNIQUE, last_ms INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1);
              CREATE TABLE activity_days(user_id TEXT, kind TEXT NOT NULL, day TEXT NOT NULL, value INTEGER NOT NULL,
                 delta INTEGER NOT NULL DEFAULT 0, updated_ms INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, kind, day));
              INSERT INTO heartbeat_tokens(user_id, token_hash) VALUES ('u', 'h');",
