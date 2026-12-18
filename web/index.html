@@ -19,28 +19,28 @@
   <link rel="icon" href="glider.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/PixelHackers.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
+  <script type="module" src="home.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="top">
     <div class="wrap bar">
-      <a class="brand" href="./">
+      <a class="brand" href="/">
         <svg class="glider" viewBox="0 0 3 3" width="22" height="22" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v1H1zM2 1h1v1H2zM0 2h3v1H0z"/></svg>
         <span>Token Tracker for Purdue Hackers</span>
         <span class="tag">Unofficial</span>
       </a>
       <div class="bar-right">
-        <nav id="top-nav" class="top-nav" aria-label="Main navigation" hidden>
-          <a href="#leaderboard">Leaderboard</a>
-          <a href="#install-h">Install</a>
-          <a href="#privacy-h">What is collected</a>
+        <nav class="top-nav" aria-label="Main navigation">
+          <a href="/" aria-current="page">Live</a>
+          <a href="/#leaderboard">Leaderboard</a>
+          <a href="/install">Install</a>
           <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
         </nav>
-        <p id="live" class="live" role="status" hidden><span class="dot" aria-hidden="true"></span><span id="live-text">Connecting</span></p>
+        <a id="signin" class="btn small" href="/auth/login" hidden>Sign in with ID</a>
         <div id="who" class="who" hidden>
-          <a class="btn small" href="/?view=profile">Your profile</a>
+          <a class="btn small" href="/me">Dashboard</a>
           <span id="who-name" class="who-name"></span>
           <button id="logout" class="btn small" type="button">Sign out</button>
         </div>
@@ -50,198 +50,61 @@
   </header>
 
   <main id="main" class="wrap" tabindex="-1">
-    <p id="boot" class="muted">Loading…</p>
-
-    <section id="signed-out" class="landing" aria-labelledby="so-title" hidden>
-      <div class="public-hero">
-        <div class="hero">
-          <h1 id="so-title">Coding agent<br>token usage<span>.</span></h1>
-          <p class="lede">See what the community is building with Codex, Claude Code, OMP and Pi. Prompts and replies stay local.</p>
-          <p><a id="profile-action" class="btn primary arrow" href="/auth/login">Sign in with ID<span aria-hidden="true">→</span></a></p>
-        </div>
-        <div id="public-board"></div>
+    <section class="home-hero" aria-labelledby="title">
+      <h1 id="title">Coding agent<br>token usage<span>.</span></h1>
+      <div class="home-hero-side">
+        <p class="lede">See what the community is building with Codex, Claude Code, OMP and Pi, as it happens. Prompts and replies stay local.</p>
+        <p class="hero-actions">
+          <a id="cta" class="btn primary arrow" href="/auth/login">Sign in with ID<span aria-hidden="true">→</span></a>
+          <a class="btn" href="/install">Install the collector</a>
+        </p>
       </div>
-
-      <section class="frame dark" aria-labelledby="install-h">
-        <div class="frame-bar"><h2 id="install-h">Install the collector</h2></div>
-        <div class="frame-body">
-          <p class="muted">One command. It finds your agents, then asks you to approve the device with ID. Read the <a href="/install.sh">shell script</a> or <a href="/install.ps1">PowerShell script</a> first if you like.</p>
-          <div data-install></div>
-          <p class="fine">Run <code>phtt preview</code> to see what would be sent before anything leaves your computer.</p>
-        </div>
-      </section>
-
-      <section class="panel" aria-labelledby="privacy-h">
-        <div class="panel-head"><h2 id="privacy-h">Exactly what is collected</h2></div>
-        <div class="grid2 tight">
-          <div>
-            <h3 class="sent">Sent</h3>
-            <ul class="plain">
-              <li>Timestamp of each model call</li>
-              <li>Agent, provider and model name</li>
-              <li>Token counts: input, output, cache read, cache write, reasoning</li>
-              <li>The host app name when there is one, such as <code>t3</code></li>
-              <li>A random device id and a hashed event id</li>
-              <li>Device name, platform and collector version</li>
-              <li>Your ID user id and display name</li>
-            </ul>
-          </div>
-          <div>
-            <h3 class="never">Never sent</h3>
-            <ul class="plain">
-              <li>Prompts or responses</li>
-              <li>Tool calls or their output</li>
-              <li>File paths or project names</li>
-              <li>Secrets, environment variables or API keys</li>
-              <li>Raw transcripts or session files</li>
-              <li>Your email address</li>
-            </ul>
-          </div>
-        </div>
-      </section>
     </section>
 
-    <div id="dash" hidden>
-      <p><a href="/">← Public board</a></p>
-      <div class="toolbar">
-        <h1>Your usage</h1>
-        <div id="ranges" class="seg-group" role="group" aria-label="Time range">
-          <button type="button" data-range="24h" aria-pressed="false">24h</button>
-          <button type="button" data-range="7d" aria-pressed="true">7d</button>
-          <button type="button" data-range="30d" aria-pressed="false">30d</button>
-          <button type="button" data-range="all" aria-pressed="false">All</button>
-        </div>
-      </div>
+    <div id="live-slot"></div>
 
-      <div id="notice" class="notice" hidden>
-        <p id="notice-text"></p>
-        <div data-install hidden></div>
-      </div>
-      <p id="stats-error" class="error" role="alert" hidden></p>
-
-      <section aria-label="Totals">
-        <dl id="totals" class="totals" aria-busy="false">
-          <div class="stat" data-key="total"><dt>Total tokens</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-          <div class="stat" data-key="input"><dt>Input</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-          <div class="stat" data-key="output"><dt>Output</dt><dd><span class="v"></span><span class="x sr-only"></span><span class="sub"></span></dd></div>
-          <div class="stat" data-key="cache_read"><dt>Cache read</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-          <div class="stat" data-key="cache_write"><dt>Cache write</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-          <div class="stat" data-key="requests"><dt>Requests</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-        </dl>
-      </section>
-
-      <section class="panel" aria-labelledby="chart-h">
-        <div class="panel-head">
-          <h2 id="chart-h">Tokens per day <span class="tag">UTC</span></h2>
-          <label class="check"><input type="checkbox" id="show-cache" checked> Include cache tokens</label>
-        </div>
-        <ul class="legend" aria-label="Chart legend">
-          <li><span class="sw s-input"></span>Input</li>
-          <li><span class="sw s-output"></span>Output</li>
-          <li data-cache><span class="sw s-cache_read"></span>Cache read</li>
-          <li data-cache><span class="sw s-cache_write"></span>Cache write</li>
-        </ul>
-        <p id="readout" class="readout" aria-hidden="true">Hover a bar for that day.</p>
-        <div id="chart" class="chart"></div>
-        <details class="data-table">
-          <summary>View chart data as a table</summary>
-          <div class="scroll" tabindex="0" role="region" aria-label="Daily usage table">
-            <table>
-              <thead><tr><th scope="col">Day (UTC)</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th><th scope="col" class="num">Cache read</th><th scope="col" class="num">Cache write</th><th scope="col" class="num">Requests</th></tr></thead>
-              <tbody id="day-rows"></tbody>
-            </table>
-          </div>
-        </details>
-      </section>
-
-      <div class="grid2">
-        <section class="panel" aria-labelledby="agent-h">
-          <div class="panel-head"><h2 id="agent-h">By agent</h2></div>
-          <ul id="by-agent" class="bars"></ul>
-        </section>
-        <section class="panel" aria-labelledby="host-h">
-          <div class="panel-head"><h2 id="host-h">By host app</h2></div>
-          <ul id="by-host" class="bars"></ul>
-        </section>
-      </div>
-
-      <section class="panel" aria-labelledby="model-h">
-        <div class="panel-head">
-          <h2 id="model-h">By model</h2>
-          <p id="cost-sum" class="cost-sum"></p>
-        </div>
-        <div class="scroll" tabindex="0" role="region" aria-label="Usage by model table">
-          <table>
-            <thead><tr>
-              <th scope="col">Model</th><th scope="col">Agent</th>
-              <th scope="col" class="num">Input</th><th scope="col" class="num">Output</th>
-              <th scope="col" class="num">Cache read</th><th scope="col" class="num">Cache write</th>
-              <th scope="col" class="num">Requests</th>
-              <th scope="col" class="num">API cost <span class="tag">estimate</span></th>
-            </tr></thead>
-            <tbody id="model-rows"></tbody>
-          </table>
-        </div>
-        <p><button id="model-more" class="btn small" type="button" hidden></button></p>
-        <p class="fine">Estimates apply public list prices per million tokens to your counts. They are not a bill and ignore plans, discounts and subscriptions. Models without a known price show unknown.</p>
-      </section>
-
-      <section class="panel" id="devices-panel" aria-labelledby="devices-h">
-        <div class="panel-head"><h2 id="devices-h" tabindex="-1">Devices</h2></div>
-        <p id="devices-error" class="error" role="alert" hidden></p>
-        <ul id="devices" class="devices"></ul>
-        <div id="devices-empty" hidden>
-          <p>No devices yet. Run the installer on a machine where you use a coding agent.</p>
-          <div data-install></div>
-        </div>
-      </section>
-
-      <section class="panel" aria-labelledby="settings-h">
-        <div class="panel-head"><h2 id="settings-h">Settings</h2></div>
-        <form id="settings" class="settings" novalidate>
-          <label class="check"><input type="checkbox" id="set-public"> Show me on the public leaderboard</label>
-          <div class="field">
-            <label for="set-handle">Public handle</label>
-            <input id="set-handle" name="handle" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="2" maxlength="32" aria-describedby="handle-help">
-            <p id="handle-help" class="fine">2 to 32 characters: lowercase letters, digits, hyphen, underscore. Only your handle and totals are shown.</p>
-          </div>
-          <p id="settings-msg" class="error" role="alert" hidden></p>
-          <p><button class="btn primary" type="submit">Save settings</button></p>
-        </form>
-        <div class="danger">
-          <h3>Delete account</h3>
-          <p class="fine">Removes your user, devices, usage history and sessions from the server. This cannot be undone.</p>
-          <button id="delete-account" class="btn danger-btn" type="button">Delete my account…</button>
-        </div>
-      </section>
-    </div>
-
-    <section id="leaderboard" class="panel leaderboard" aria-labelledby="lb-h">
+    <section class="panel" aria-labelledby="heat-h">
       <div class="panel-head">
         <div>
-          <h2 id="lb-h">Leaderboard</h2>
-          <p class="fine" id="lb-status" role="status">Loading leaderboard…</p>
+          <h2 id="heat-h">Updoots</h2>
+          <p class="fine" id="heat-note"></p>
         </div>
-        <div class="seg-group" role="group" aria-label="Leaderboard range" id="lb-ranges">
-          <button type="button" data-range="7d" aria-pressed="false">7d</button>
-          <button type="button" data-range="30d" aria-pressed="true">30d</button>
-          <button type="button" data-range="all" aria-pressed="false">All</button>
+        <div id="heat-series" class="seg-group" role="group" aria-label="Activity source">
+          <button type="button" data-series="github" aria-pressed="true">Commits</button>
+          <button type="button" data-series="wakatime" aria-pressed="false">Coding time</button>
+          <button type="button" data-series="tokens" aria-pressed="false">Tokens</button>
         </div>
       </div>
-      <div class="leaderboard-stats" aria-label="Leaderboard totals">
-        <div><span>Ranked participants</span><strong id="lb-participants">—</strong></div>
-        <div><span>Ranked tokens</span><strong id="lb-total">—</strong></div>
-        <div><span>Input tokens</span><strong id="lb-input">—</strong></div>
-        <div><span>Output tokens</span><strong id="lb-output">—</strong></div>
+      <div class="heat-scroll" tabindex="0" role="region" aria-label="Activity calendar"><div id="heat"></div></div>
+      <div class="heat-foot">
+        <p id="heat-readout" class="readout" aria-live="off">Hover a day.</p>
+        <p class="heat-legend" aria-hidden="true">Less <span class="cell" data-level="0"></span><span class="cell" data-level="1"></span><span class="cell" data-level="2"></span><span class="cell" data-level="3"></span><span class="cell" data-level="4"></span> More</p>
       </div>
-      <div class="leaderboard-subhead"><span>Public rankings</span><span>Refreshes every 5 minutes</span></div>
-      <div class="scroll" tabindex="0" role="region" aria-label="Leaderboard table">
-        <table>
-          <thead><tr><th scope="col" class="num">#</th><th scope="col">Handle</th><th scope="col" class="num">Total</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th></tr></thead>
-          <tbody id="lb-rows"></tbody>
-        </table>
+      <p class="fine" id="heat-help"></p>
+    </section>
+
+    <div id="board-slot"></div>
+
+    <section class="panel" aria-labelledby="chart-h">
+      <div class="panel-head">
+        <h2 id="chart-h">Everyone, per day <span class="tag">UTC</span></h2>
+        <label class="check"><input type="checkbox" id="show-cache" checked> Include cache tokens</label>
       </div>
-      <p class="fine">Top 100 opted-in participants. Counts are self-reported and not verified. Totals include input, output, and cache tokens.</p>
+      <ul class="legend" aria-label="Chart legend">
+        <li><span class="sw s-input"></span>Input</li>
+        <li><span class="sw s-output"></span>Output</li>
+        <li data-cache><span class="sw s-cache_read"></span>Cache read</li>
+        <li data-cache><span class="sw s-cache_write"></span>Cache write</li>
+      </ul>
+      <p id="readout" class="readout" aria-hidden="true">Hover a bar for that day.</p>
+      <div id="chart" class="chart"></div>
+      <p class="fine" id="chart-note"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="model-h">
+      <div class="panel-head"><h2 id="model-h">Top models, last 30 days</h2></div>
+      <ul id="by-model" class="bars"></ul>
+      <p class="fine">Anonymous totals across every collector, including members who have not joined the leaderboard.</p>
     </section>
   </main>
 
@@ -249,21 +112,6 @@
     <p class="fine"><a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>. Unofficial side project for Purdue Hackers members. Not a Purdue Hackers project and not affiliated with or endorsed by Purdue Hackers. <a href="https://github.com/jeffthepineapple/purdue-hackers-usage/blob/main/docs/api.md">API contract</a>.</p>
     <p class="fine">Using Antigravity? See the separate <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">Antigravity usage tracker<span class="sr-only"> (opens a separate site)</span></a>.</p>
   </footer>
-
-  <dialog id="confirm" aria-labelledby="confirm-title">
-    <form method="dialog" id="confirm-form">
-      <h2 id="confirm-title"></h2>
-      <p id="confirm-body"></p>
-      <div id="confirm-typed" class="field" hidden>
-        <label for="confirm-input" id="confirm-label"></label>
-        <input id="confirm-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
-      </div>
-      <div class="actions">
-        <button class="btn" value="cancel" formnovalidate>Cancel</button>
-        <button class="btn danger-btn" id="confirm-ok" value="ok"></button>
-      </div>
-    </form>
-  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>

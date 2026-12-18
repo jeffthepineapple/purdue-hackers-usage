@@ -1,165 +1,104 @@
 import { api, ApiError } from './api.js';
 import { $, h } from './dom.js';
 import { renderChart, SERIES } from './chart.js';
-import { agentName, compact, dayLabel, exact, fmtUsd, relTime, rowTotal, utcDay } from './format.js';
+import { agentName, compact, dayLabel, duration, exact, fmtUsd, relTime, rowTotal, utcDay } from './format.js';
+import { heatReadout, renderHeatmap } from './heatmap.js';
+import { cacheHitRatio, hourLabel, localHours, streaks, weekOverWeek } from './insights.js';
+import { createLiveBoard } from './liveboard.js';
 import { estimateCost } from './pricing.js';
+import { confirmDialog, currentUser, fillInstalls, mountHeader, replay, setText, toast } from './shell.js';
+import { createLeaderboard, renderBars, sortedByTotal } from './views.js';
 
-const BASE = location.origin;
-const PROFILE_VIEW = new URLSearchParams(location.search).get('view') === 'profile';
-const INSTALLS = [
-  ['macOS and Linux', `curl --proto '=https' --tlsv1.2 -LsSf ${BASE}/install.sh | sh`],
-  ['Windows (PowerShell)', `irm ${BASE}/install.ps1 | iex`],
-];
 const RANGE_NAMES = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days', all: 'all time' };
+const BOARD_RANGE_NAMES = { '7d': '7 days', '30d': '30 days', all: 'all time' };
 const SOURCE_STATES = ['active', 'idle', 'unsupported', 'error', 'paused'];
+const TABS = ['overview', 'stats', 'devices', 'settings'];
 const MODEL_PREVIEW = 10;
 const REFRESH_MS = 5 * 60 * 1000;
 const TRAILING_REFETCH_MS = 30 * 1000;
+
+const SERIES_INFO = {
+  tokens: { note: 'Tokens you sent through your collectors.', unit: (n) => `${compact(n)} tokens` },
+  github: { note: 'Your GitHub commits.', unit: (n) => `${exact(n)} ${n === 1 ? 'commit' : 'commits'}` },
+  wakatime: { note: 'Your WakaTime coding time.', unit: (s) => duration(s) },
+};
 
 const state = {
   me: null,
   range: '7d',
   stats: null,
+  all: null,
   devices: null,
+  activity: null,
+  ranks: null,
+  series: 'tokens',
   showCache: true,
   allModels: false,
-  lbRange: '30d',
   es: null,
   dropped: false,
   timers: {},
 };
 let statsSeq = 0;
-let leaderboardSeq = 0;
+let board;
 
-const els = {
-  boot: $('#boot'),
-  signedOut: $('#signed-out'),
-  dash: $('#dash'),
-  live: $('#live'),
-  liveText: $('#live-text'),
-  nav: $('#top-nav'),
-  who: $('#who'),
-  whoName: $('#who-name'),
-};
-
-/* ---------- small helpers ---------- */
-
-let toastTimer;
-function toast(message) {
-  const el = $('#toast');
-  el.textContent = message;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 4000);
-}
-
-function setText(el, text) {
-  el.textContent = text ?? '';
-  el.hidden = !text;
-}
-
-function replay(el, cls = 'flash') {
-  el.classList.remove(cls);
-  void el.offsetWidth;
-  el.classList.add(cls);
-}
-
-function installBlock() {
-  return h(
-    'div',
-    { class: 'install' },
-    INSTALLS.map(([os, cmd]) => {
-      const code = h('code', {}, cmd);
-      const copy = h('button', { class: 'btn small', type: 'button', 'aria-label': `Copy ${os} install command` }, 'Copy');
-      let timer;
-      copy.addEventListener('click', async () => {
-        clearTimeout(timer);
-        try {
-          await navigator.clipboard.writeText(cmd);
-          copy.textContent = 'Copied';
-        } catch {
-          const range = document.createRange();
-          range.selectNodeContents(code);
-          getSelection().removeAllRanges();
-          getSelection().addRange(range);
-          copy.textContent = 'Press Ctrl+C';
-        }
-        timer = setTimeout(() => (copy.textContent = 'Copy'), 2500);
-      });
-      return h('div', { class: 'command' }, h('p', { class: 'command-label' }, os), h('pre', {}, code), copy);
-    }),
-  );
-}
-
-function fillInstalls() {
-  for (const slot of document.querySelectorAll('[data-install]')) slot.replaceChildren(installBlock());
-}
-
-function confirmDialog({ title, body, confirmLabel, phrase }) {
-  const dlg = $('#confirm');
-  $('#confirm-title').textContent = title;
-  $('#confirm-body').textContent = body;
-  const ok = $('#confirm-ok');
-  ok.textContent = confirmLabel;
-  const typed = $('#confirm-typed');
-  const input = $('#confirm-input');
-  typed.hidden = !phrase;
-  input.value = '';
-  ok.disabled = !!phrase;
-  if (phrase) {
-    $('#confirm-label').textContent = `Type "${phrase}" to confirm`;
-    input.oninput = () => (ok.disabled = input.value.trim() !== phrase);
-  }
-  dlg.returnValue = '';
-  dlg.showModal();
-  return new Promise((resolve) =>
-    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true }),
-  );
-}
-
-/* ---------- auth state ---------- */
+/* ---------- auth ---------- */
 
 function showSignedOut() {
   stopLive();
   state.me = null;
-  state.stats = null;
-  state.devices = null;
-  els.boot.hidden = true;
-  els.dash.hidden = true;
-  els.signedOut.hidden = false;
-  els.nav.hidden = false;
-  els.who.hidden = true;
-  els.live.hidden = true;
-  $('#profile-action').href = '/auth/login';
-  $('#profile-action').firstChild.textContent = 'Sign in with ID';
-  document.title = 'Token Tracker for Purdue Hackers (Unofficial)';
-}
-
-async function showSignedIn(me) {
-  state.me = me;
-  els.boot.hidden = true;
-  els.signedOut.hidden = PROFILE_VIEW;
-  els.dash.hidden = !PROFILE_VIEW;
-  els.nav.hidden = PROFILE_VIEW;
-  els.who.hidden = false;
-  $('#profile-action').href = '/?view=profile';
-  $('#profile-action').firstChild.textContent = 'View your profile';
-  els.whoName.textContent = me.user.name || me.user.handle || 'You';
-  $('#set-public').checked = !!me.user.public;
-  $('#set-handle').value = me.user.handle ?? '';
-  if (PROFILE_VIEW) {
-    await Promise.all([loadStats(), loadDevices()]);
-    startLive();
-  }
+  $('#boot').hidden = true;
+  $('#dash').hidden = true;
+  $('#signed-out').hidden = false;
+  mountHeader(null);
 }
 
 function onAuthLost(err) {
   if (err instanceof ApiError && err.status === 401) {
     showSignedOut();
-    loadLeaderboard();
     return true;
   }
   return false;
+}
+
+/* ---------- tabs ---------- */
+
+function selectTab(name, { focus = false } = {}) {
+  if (!TABS.includes(name)) name = 'overview';
+  for (const t of TABS) {
+    const tab = $(`#tab-${t}`);
+    const on = t === name;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $(`#panel-${t}`).hidden = !on;
+    if (on && focus) tab.focus();
+  }
+  if (location.hash !== `#${name}`) history.replaceState(null, '', name === 'overview' ? location.pathname : `#${name}`);
+  if (name === 'stats') {
+    requestAnimationFrame(() => {
+      renderStats();
+      const scroller = $('#panel-stats .heat-scroll');
+      if (!scroller.dataset.placed) {
+        scroller.scrollLeft = scroller.scrollWidth;
+        scroller.dataset.placed = '1';
+      }
+    });
+  }
+}
+
+function wireTabs() {
+  const list = $('[role=tablist]');
+  list.addEventListener('click', (e) => {
+    const tab = e.target.closest('[role=tab]');
+    if (tab) selectTab(tab.id.replace('tab-', ''));
+  });
+  list.addEventListener('keydown', (e) => {
+    const i = TABS.findIndex((t) => $(`#tab-${t}`).getAttribute('aria-selected') === 'true');
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (next == null) return;
+    e.preventDefault();
+    selectTab(TABS[(next + TABS.length) % TABS.length], { focus: true });
+  });
+  addEventListener('hashchange', () => selectTab(location.hash.slice(1)));
 }
 
 /* ---------- stats ---------- */
@@ -168,11 +107,14 @@ async function loadStats() {
   const seq = ++statsSeq;
   $('#totals').setAttribute('aria-busy', 'true');
   try {
-    const stats = await api(`/api/stats?range=${encodeURIComponent(state.range)}`);
+    const [stats, all] = await Promise.all([api(`/api/stats?range=${encodeURIComponent(state.range)}`), api('/api/stats?range=all')]);
     if (seq !== statsSeq) return;
     state.stats = stats;
+    state.all = all;
     setText($('#stats-error'), '');
     renderStats();
+    renderGlance();
+    drawHeat();
   } catch (err) {
     if (seq !== statsSeq || onAuthLost(err)) return;
     setText($('#stats-error'), `Could not load usage: ${err.message}`);
@@ -181,27 +123,15 @@ async function loadStats() {
   }
 }
 
-function sortedByTotal(rows) {
-  return [...rows].sort((a, b) => rowTotal(b) - rowTotal(a));
-}
-
 function renderStats(flash = new Set()) {
   const s = state.stats;
   if (!s) return;
   const t = s.totals;
-  const values = {
-    total: rowTotal(t),
-    input: t.input || 0,
-    output: t.output || 0,
-    cache_read: t.cache_read || 0,
-    cache_write: t.cache_write || 0,
-    requests: t.requests || 0,
-  };
+  const values = { total: rowTotal(t), input: t.input || 0, output: t.output || 0, cache_read: t.cache_read || 0, cache_write: t.cache_write || 0, requests: t.requests || 0 };
   for (const [key, value] of Object.entries(values)) {
     const cell = $(`#totals [data-key="${key}"]`);
     const v = $('.v', cell);
-    const next = compact(value);
-    v.textContent = next;
+    v.textContent = compact(value);
     v.title = exact(value);
     v.setAttribute('aria-hidden', 'true');
     $('.x', cell).textContent = exact(value);
@@ -212,7 +142,9 @@ function renderStats(flash = new Set()) {
   sub.title = t.reasoning ? `${exact(t.reasoning)} reasoning tokens, already counted in output` : '';
 
   renderNotice();
+  renderInsights();
   renderDays(flash);
+  renderHours();
   renderBars($('#by-agent'), s.by_agent, (r) => agentName(r.agent));
   renderBars($('#by-host'), s.by_host, (r) => r.host ?? 'Standalone (no host app)');
   renderModels();
@@ -221,18 +153,14 @@ function renderStats(flash = new Set()) {
 function renderNotice() {
   const notice = $('#notice');
   const slot = $('[data-install]', notice);
-  const empty = !state.stats || state.stats.totals.requests > 0;
   let text = '';
   let showInstall = false;
-  if (!empty) {
-    if (state.devices && state.devices.length === 0) {
+  if (state.all && state.all.totals.requests === 0 && state.devices) {
+    if (state.devices.length === 0) {
       text = 'No devices yet. Install the collector on a machine where you use a coding agent, approve it with Purdue Hackers ID, and usage shows up here live.';
       showInstall = true;
-    } else if (state.devices) {
-      text =
-        state.range === 'all'
-          ? 'Your device is paired and waiting for its first usage. Use any supported agent and numbers appear here live.'
-          : `No usage in ${RANGE_NAMES[state.range]}. Try a wider range, or use an agent and watch this page update live.`;
+    } else {
+      text = 'Your device is paired and waiting for its first usage. Use any supported agent and numbers appear here live.';
     }
   }
   notice.hidden = !text;
@@ -240,9 +168,82 @@ function renderNotice() {
   slot.hidden = !showInstall;
 }
 
-function activeKeys() {
-  return SERIES.map(([k]) => k).filter((k) => state.showCache || !k.startsWith('cache'));
+/* ---------- overview tiles ---------- */
+
+function setTile(key, value, sub, title) {
+  const cell = $(`#glance [data-key="${key}"]`);
+  $('.v', cell).textContent = value;
+  $('.v', cell).title = title ?? '';
+  $('.sub', cell).textContent = sub ?? '';
 }
+
+function renderGlance() {
+  const days = state.all?.by_day ?? [];
+  const today = days.find((d) => d.day === utcDay(Date.now()));
+  const { thisWeek, change } = weekOverWeek(days);
+  const { current, longest } = streaks(days);
+  setTile('week', compact(thisWeek), change == null ? 'no earlier week' : `${change >= 0 ? '+' : ''}${Math.round(change * 100)}% vs last week`, exact(thisWeek));
+  setTile('today', compact(today ? rowTotal(today) : 0), `${exact(today?.requests || 0)} requests`, exact(today ? rowTotal(today) : 0));
+  setTile('streak', `${current} ${current === 1 ? 'day' : 'days'}`, `longest ${longest}`);
+  renderRank();
+}
+
+function renderRank() {
+  const label = $('#glance [data-key="rank"] dt');
+  if (!state.ranks) return setTile('rank', '—', '');
+  const { entries, range } = state.ranks;
+  label.textContent = `Rank, ${BOARD_RANGE_NAMES[range]}`;
+  const handle = state.me?.user.handle;
+  const i = state.me?.user.public && handle ? entries.findIndex((e) => e.handle === handle) : -1;
+  if (i >= 0) setTile('rank', `#${i + 1}`, `of ${entries.length}`);
+  else if (!state.me?.user.public) setTile('rank', '—', 'Join in Settings');
+  else setTile('rank', '—', 'No usage in range');
+}
+
+/* ---------- insights ---------- */
+
+function renderInsights() {
+  const s = state.stats;
+  const ratio = cacheHitRatio(s.totals);
+  $('#in-cache').textContent = ratio == null ? '—' : `${Math.round(ratio * 100)}%`;
+  $('#in-cache-sub').textContent = ratio == null ? 'No prompt tokens in range.' : 'Prompt tokens served from cache.';
+
+  const { thisWeek, lastWeek, change } = weekOverWeek(state.all?.by_day ?? []);
+  $('#in-week').textContent = change == null ? compact(thisWeek) : `${change >= 0 ? '+' : ''}${Math.round(change * 100)}%`;
+  $('#in-week-sub').textContent = `${compact(thisWeek)} this week, ${compact(lastWeek)} last week.`;
+
+  const { longest } = streaks(state.all?.by_day ?? []);
+  $('#in-streak').textContent = `${longest} ${longest === 1 ? 'day' : 'days'}`;
+  $('#in-streak-sub').textContent = 'Days in a row with usage, all time.';
+
+  let sum = 0;
+  let unpriced = 0;
+  for (const r of s.by_model ?? []) {
+    const c = estimateCost(r);
+    if (c == null) unpriced++;
+    else sum += c;
+  }
+  $('#in-cost').textContent = s.by_model?.length ? `~${fmtUsd(sum)}` : '—';
+  $('#in-cost-sub').textContent = unpriced ? `${unpriced} model${unpriced > 1 ? 's' : ''} without a known price. Not a bill.` : 'List prices. Not a bill.';
+}
+
+function renderHours() {
+  const hours = localHours(state.stats.by_hour);
+  const max = Math.max(1, ...hours.map((x) => x.requests));
+  const peak = hours.reduce((a, b) => (b.requests > a.requests ? b : a));
+  $('#hours-note').textContent = peak.requests ? `Busiest around ${hourLabel(peak.hour)}. Approximate across daylight saving.` : 'No usage in this range.';
+  $('#hours').replaceChildren(
+    ...hours.map((x) => {
+      const bar = h('span', { class: 'bar' });
+      bar.style.setProperty('--h', `${x.requests ? Math.max(4, (x.requests / max) * 100).toFixed(1) : 0}%`);
+      return h('div', { class: x === peak && x.requests ? 'hour peak' : 'hour', title: `${hourLabel(x.hour)}: ${exact(x.requests)} requests` }, bar, h('span', { class: 'tick' }, x.hour % 6 === 0 ? hourLabel(x.hour) : ''));
+    }),
+  );
+}
+
+/* ---------- chart, bars, models ---------- */
+
+const activeKeys = () => SERIES.map(([k]) => k).filter((k) => state.showCache || !k.startsWith('cache'));
 
 let lastFlashDay = null;
 function renderDays(flash) {
@@ -268,30 +269,6 @@ function renderDays(flash) {
   );
 }
 
-function renderBars(list, rows, label) {
-  if (!rows?.length) {
-    list.replaceChildren(h('li', {}, h('span', { class: 'empty' }, 'No data in this range.')));
-    return;
-  }
-  const sorted = sortedByTotal(rows);
-  const max = rowTotal(sorted[0]) || 1;
-  list.replaceChildren(
-    ...sorted.map((r) => {
-      const total = rowTotal(r);
-      const fill = h('span', { class: 'fill' });
-      fill.style.setProperty('--w', `${Math.max(total ? 2 : 0, (total / max) * 100).toFixed(1)}%`);
-      return h(
-        'li',
-        {},
-        h('span', { class: 'name' }, label(r)),
-        h('span', { class: 'val', title: `${exact(total)} tokens` }, compact(total)),
-        h('span', { class: 'meter', 'aria-hidden': 'true' }, fill),
-        h('span', { class: 'sub' }, `${exact(r.requests || 0)} ${r.requests === 1 ? 'request' : 'requests'}`),
-      );
-    }),
-  );
-}
-
 function renderModels() {
   const rows = sortedByTotal(state.stats.by_model ?? []);
   const shown = state.allModels ? rows : rows.slice(0, MODEL_PREVIEW);
@@ -308,7 +285,7 @@ function renderModels() {
           h('td', { class: 'model' }, r.model ?? 'unknown model', h('small', {}, r.provider ?? 'unknown provider')),
           h('td', {}, agentName(r.agent)),
           ...['input', 'output', 'cache_read', 'cache_write', 'requests'].map((k) => h('td', { class: 'num', title: exact(r[k] || 0) }, compact(r[k] || 0))),
-          cost == null ? h('td', { class: 'num unknown' }, 'unknown') : h('td', { class: 'num', title: 'Estimate only' }, (cost > 0 && cost < 0.01 ? fmtUsd(cost) : `~${fmtUsd(cost)}`)),
+          cost == null ? h('td', { class: 'num unknown' }, 'unknown') : h('td', { class: 'num', title: 'Estimate only' }, cost > 0 && cost < 0.01 ? fmtUsd(cost) : `~${fmtUsd(cost)}`),
         );
       }),
     );
@@ -327,6 +304,27 @@ function renderModels() {
   $('#cost-sum').textContent = rows.length
     ? `Estimated API-equivalent cost: ~${fmtUsd(sum)}${unpriced ? `, plus ${unpriced} model${unpriced > 1 ? 's' : ''} with unknown price` : ''}. Not a bill.`
     : '';
+}
+
+/* ---------- heatmap ---------- */
+
+function seriesDays() {
+  if (state.series === 'tokens') return (state.all?.by_day ?? []).map((d) => ({ day: d.day, value: rowTotal(d) }));
+  return state.activity?.[state.series]?.days ?? [];
+}
+
+function drawHeat() {
+  const info = SERIES_INFO[state.series];
+  const link = state.activity?.[state.series]?.link;
+  $('#heat-note').textContent = info.note;
+  const readout = $('#heat-readout');
+  const total = renderHeatmap($('#heat'), seriesDays(), {
+    describe: (sum) => `${info.note} ${info.unit(sum)} in the last year.`,
+    onHover: (c) => (readout.textContent = heatReadout(c, info.unit)),
+  });
+  readout.textContent = `${info.unit(total)} in the last year. Hover a day.`;
+  $('#heat-help').textContent =
+    state.series === 'tokens' || link ? '' : 'Not linked yet. Add it in Settings and the first sync takes a minute or so.';
 }
 
 /* ---------- live usage ---------- */
@@ -352,11 +350,7 @@ function applyUsage(stats, ev) {
     add(r);
   };
   upsert(stats.by_agent, (r) => r.agent === ev.agent, () => ({ agent: ev.agent }));
-  upsert(
-    stats.by_model,
-    (r) => r.agent === ev.agent && r.provider === (ev.provider ?? null) && r.model === (ev.model ?? null),
-    () => ({ agent: ev.agent, provider: ev.provider ?? null, model: ev.model ?? null }),
-  );
+  upsert(stats.by_model, (r) => r.agent === ev.agent && r.provider === (ev.provider ?? null) && r.model === (ev.model ?? null), () => ({ agent: ev.agent, provider: ev.provider ?? null, model: ev.model ?? null }));
 }
 
 const pendingUsage = [];
@@ -369,10 +363,13 @@ function queueUsage(ev) {
     const flash = new Set(['requests', 'day']);
     for (const ev of pendingUsage.splice(0)) {
       applyUsage(state.stats, ev);
+      if (state.all) applyUsage(state.all, ev);
       for (const k of ['input', 'output', 'cache_read', 'cache_write']) if (ev[k]) flash.add(k);
     }
     flash.add('total');
     renderStats(flash);
+    renderGlance();
+    drawHeat();
     clearTimeout(state.timers.trailing);
     state.timers.trailing = setTimeout(loadStats, TRAILING_REFETCH_MS);
   }, 150);
@@ -389,9 +386,10 @@ function touchDevice(ev) {
 }
 
 function setLive(mode) {
-  els.live.hidden = false;
-  els.live.dataset.state = mode;
-  els.liveText.textContent = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting', offline: 'Offline' }[mode];
+  const el = $('#live');
+  el.hidden = false;
+  el.dataset.state = mode;
+  $('#live-text').textContent = { live: 'Your stream is live', connecting: 'Connecting', reconnecting: 'Reconnecting', offline: 'Offline' }[mode];
 }
 
 function startLive() {
@@ -433,6 +431,7 @@ function startLive() {
   state.timers.refresh = setInterval(() => {
     loadStats();
     loadDevices();
+    loadActivity();
   }, REFRESH_MS);
   state.timers.tick = setInterval(tickTimes, 30 * 1000);
 }
@@ -447,6 +446,7 @@ function stopLive() {
     state.timers[k] = null;
   }
   pendingUsage.length = 0;
+  $('#live').hidden = true;
 }
 
 /* ---------- devices ---------- */
@@ -457,7 +457,7 @@ async function loadDevices() {
     state.devices = devices;
     setText($('#devices-error'), '');
     renderDevices();
-    if (state.stats) renderNotice();
+    renderNotice();
   } catch (err) {
     if (onAuthLost(err)) return;
     setText($('#devices-error'), `Could not load devices: ${err.message}`);
@@ -466,9 +466,9 @@ async function loadDevices() {
 
 function sourceBadge(src) {
   const label = `${agentName(src.agent)} ${src.state}`;
-  const state = SOURCE_STATES.includes(src.state) ? src.state : 'none';
+  const st = SOURCE_STATES.includes(src.state) ? src.state : 'none';
   const tip = [src.last_event_ms ? `Last event ${relTime(src.last_event_ms)}` : 'No events yet', src.detail].filter(Boolean).join('. ');
-  return h('li', { class: `badge st-${state}`, title: tip }, label);
+  return h('li', { class: `badge st-${st}`, title: tip }, label);
 }
 
 function renderDevices() {
@@ -506,9 +506,7 @@ function renderDevices() {
       return h(
         'li',
         { class: d.revoked ? 'device revoked' : 'device' },
-        h(
-          'div',
-          {},
+        h('div', {},
           h('h3', {}, name, ' ', d.revoked ? h('span', { class: 'badge st-revoked' }, 'revoked') : null),
           d.nickname && d.name ? h('p', { class: 'meta' }, `Reported hostname: ${d.name}`) : null,
           h('p', { class: 'meta' }, `${d.platform} · collector ${d.cli_version} · last seen `, h('time', { 'data-id': d.id }, relTime(d.last_seen_ms))),
@@ -546,7 +544,53 @@ async function deviceAction(d, purge) {
   }
 }
 
-/* ---------- settings ---------- */
+/* ---------- settings and linked accounts ---------- */
+
+async function loadActivity() {
+  try {
+    state.activity = await api('/api/activity');
+    renderLinks();
+    drawHeat();
+  } catch (err) {
+    onAuthLost(err);
+  }
+}
+
+function linkStatus(link) {
+  if (!link) return null;
+  const when = link.synced_ms ? `Synced ${relTime(link.synced_ms)}.` : 'Waiting for the first sync.';
+  return link.error ? `${link.error}. ${when}` : when;
+}
+
+function renderLinks() {
+  const gh = state.activity?.github;
+  const wk = state.activity?.wakatime;
+  const input = $('#set-github');
+  input.disabled = gh ? !gh.configured : false;
+  $('#unlink-github').hidden = !gh?.link;
+  $('#github-help').textContent = gh && !gh.configured
+    ? 'GitHub tracking is not enabled on this server yet.'
+    : gh?.link
+      ? `Linked as ${gh.link.account}. ${linkStatus(gh.link)} Type a different username to replace it.`
+      : 'Your public username. The server reads your daily commit counts from GitHub. Self-reported, so anyone could claim any name, and the first claim wins.';
+  $('#unlink-wakatime').hidden = !wk?.link;
+  $('#wakatime-help').replaceChildren(
+    wk?.link
+      ? `Linked as @${wk.link.account.replace(/^@/, '')}. ${linkStatus(wk.link)} Paste a new link to replace it.`
+      : h('span', {}, 'Make a ', h('a', { href: 'https://wakatime.com/share/embed', rel: 'noopener' }, 'share link'), ' with the "Coding activity" chart in JSON format, then paste it here. It carries no API key, and deleting it on WakaTime cuts access.'),
+  );
+}
+
+async function patchMe(body) {
+  state.me = await api('/api/me', { method: 'PATCH', body });
+  $('#set-handle').value = state.me.user.handle ?? '';
+  $('#set-github').value = '';
+  $('#set-wakatime').value = '';
+  setText($('#settings-msg'), '');
+  board.refresh();
+  renderRank();
+  await loadActivity();
+}
 
 async function saveSettings(e) {
   e.preventDefault();
@@ -557,21 +601,31 @@ async function saveSettings(e) {
   if (pub && !handle && !state.me.user.handle) return setText(msg, 'Choose a handle to appear on the leaderboard.');
   const body = { public: pub };
   if (handle) body.handle = handle;
+  for (const kind of ['github', 'wakatime']) {
+    const value = $(`#set-${kind}`).value.trim();
+    if (value) body[kind] = value;
+  }
   try {
-    state.me = await api('/api/me', { method: 'PATCH', body });
-    $('#set-handle').value = state.me.user.handle ?? '';
-    setText(msg, '');
+    await patchMe(body);
     toast('Settings saved');
-    loadLeaderboard();
   } catch (err) {
     if (!onAuthLost(err)) setText(msg, err.message);
+  }
+}
+
+async function unlink(kind) {
+  try {
+    await patchMe({ [kind]: '' });
+    toast(`${kind === 'github' ? 'GitHub' : 'WakaTime'} removed`);
+  } catch (err) {
+    if (!onAuthLost(err)) setText($('#settings-msg'), err.message);
   }
 }
 
 async function deleteAccount() {
   const ok = await confirmDialog({
     title: 'Delete your account?',
-    body: 'This deletes your user, every device, all usage and all sessions. Collectors on your machines will stop working.',
+    body: 'This deletes your user, every device, all usage, linked accounts and all sessions. Collectors on your machines will stop working.',
     confirmLabel: 'Delete everything',
     phrase: 'delete my account',
   });
@@ -579,75 +633,20 @@ async function deleteAccount() {
   try {
     await api('/api/me', { method: 'DELETE' });
     showSignedOut();
-    loadLeaderboard();
     toast('Account deleted');
   } catch (err) {
     if (!onAuthLost(err)) toast(`Failed: ${err.message}`);
   }
 }
 
-async function logout() {
-  try {
-    await api('/auth/logout', { method: 'POST' });
-  } catch (err) {
-    if (!(err instanceof ApiError) || err.status !== 401) return toast(`Sign out failed: ${err.message}`);
-  }
-  showSignedOut();
-  loadLeaderboard();
-}
-
-/* ---------- leaderboard ---------- */
-
-async function loadLeaderboard() {
-  const seq = ++leaderboardSeq;
-  const status = $('#lb-status');
-  status.textContent = 'Updating leaderboard…';
-  try {
-    const { entries } = await api(`/api/leaderboard?range=${state.lbRange}`);
-    if (seq !== leaderboardSeq) return;
-    const totals = entries.reduce((sum, entry) => ({
-      total: sum.total + entry.total,
-      input: sum.input + entry.input,
-      output: sum.output + entry.output,
-    }), { total: 0, input: 0, output: 0 });
-    for (const [id, value] of Object.entries({ participants: entries.length, ...totals })) {
-      const el = $(`#lb-${id}`);
-      el.textContent = compact(value);
-      el.title = exact(value);
-    }
-    status.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-    $('#lb-rows').replaceChildren(
-      ...entries.map((e, i) =>
-        h(
-          'tr',
-          { class: state.me?.user.handle === e.handle ? 'me' : null },
-          h('td', { class: 'num' }, String(i + 1)),
-          h('td', {}, e.handle, state.me?.user.handle === e.handle ? ' (you)' : ''),
-          h('td', { class: 'num', title: exact(e.total) }, compact(e.total)),
-          h('td', { class: 'num', title: exact(e.input) }, compact(e.input)),
-          h('td', { class: 'num', title: exact(e.output) }, compact(e.output)),
-        ),
-      ),
-    );
-    if (!entries.length) $('#lb-rows').replaceChildren(h('tr', {}, h('td', { colspan: 5, class: 'unknown' }, 'No public entries in this range.')));
-  } catch {
-    if (seq !== leaderboardSeq) return;
-    status.textContent = 'Could not load the leaderboard. It will retry automatically.';
-    for (const id of ['participants', 'total', 'input', 'output']) {
-      $(`#lb-${id}`).textContent = '—';
-      $(`#lb-${id}`).removeAttribute('title');
-    }
-    $('#lb-rows').replaceChildren(h('tr', {}, h('td', { colspan: 5, class: 'unknown' }, 'Leaderboard unavailable.')));
-  }
-}
-
 /* ---------- wiring ---------- */
 
-function pressGroup(group, value) {
-  for (const b of group.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.range === value));
+function pressGroup(group, value, attr = 'range') {
+  for (const b of group.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset[attr] === value));
 }
 
 function wire() {
+  wireTabs();
   $('#ranges').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-range]');
     if (!b || b.dataset.range === state.range) return;
@@ -655,12 +654,12 @@ function wire() {
     pressGroup($('#ranges'), state.range);
     loadStats();
   });
-  $('#lb-ranges').addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-range]');
-    if (!b) return;
-    state.lbRange = b.dataset.range;
-    pressGroup($('#lb-ranges'), state.lbRange);
-    loadLeaderboard();
+  $('#heat-series').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-series]');
+    if (!b || b.dataset.series === state.series) return;
+    state.series = b.dataset.series;
+    pressGroup($('#heat-series'), state.series, 'series');
+    drawHeat();
   });
   $('#show-cache').addEventListener('change', (e) => {
     state.showCache = e.target.checked;
@@ -671,28 +670,50 @@ function wire() {
     renderModels();
   });
   $('#settings').addEventListener('submit', saveSettings);
+  $('#unlink-github').addEventListener('click', () => unlink('github'));
+  $('#unlink-wakatime').addEventListener('click', () => unlink('wakatime'));
   $('#delete-account').addEventListener('click', deleteAccount);
-  $('#logout').addEventListener('click', logout);
-  new ResizeObserver(() => state.stats && !els.dash.hidden && renderStats()).observe($('#chart'));
-  setInterval(() => {
-    if (document.visibilityState === 'visible') loadLeaderboard();
-  }, REFRESH_MS);
+  new ResizeObserver(() => state.stats && !$('#panel-stats').hidden && renderStats()).observe($('#chart'));
 }
 
 async function init() {
-  $('#public-board').append($('#leaderboard'));
   fillInstalls();
-  wire();
+  let me;
   try {
-    await showSignedIn(await api('/api/me'));
+    me = await currentUser();
   } catch (err) {
-    showSignedOut();
-    if (!(err instanceof ApiError && err.status === 401)) {
-      els.boot.hidden = false;
-      els.boot.textContent = `Could not reach the server: ${err.message}`;
-    }
+    $('#boot').hidden = true;
+    setText($('#boot-error'), `Could not reach the server: ${err.message}`);
+    return;
   }
-  loadLeaderboard();
+  mountHeader(me, { onSignOut: () => location.assign('/') });
+  $('#boot').hidden = true;
+  if (!me) {
+    $('#signed-out').hidden = false;
+    return;
+  }
+  state.me = me;
+  $('#dash').hidden = false;
+  $('#set-public').checked = !!me.user.public;
+  $('#set-handle').value = me.user.handle ?? '';
+  wire();
+
+  const liveBoard = createLiveBoard({ myHandle: () => state.me?.user.handle ?? null });
+  $('#live-slot').replaceWith(liveBoard.el);
+  board = createLeaderboard({
+    myHandle: () => state.me?.user.handle ?? null,
+    onRanks: (entries, range) => {
+      state.ranks = { entries, range };
+      renderRank();
+    },
+  });
+  $('#board-slot').replaceWith(board.el);
+  liveBoard.start();
+  board.refresh();
+  selectTab(location.hash.slice(1));
+
+  await Promise.all([loadStats(), loadDevices(), loadActivity()]);
+  startLive();
 }
 
 init();

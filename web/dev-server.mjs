@@ -37,7 +37,7 @@ const DEMO_CSS = `.demo-banner{border-bottom:2px solid currentColor;padding:8px 
 .demo-banner a[aria-current=page]{font-weight:700;text-decoration:none;border-bottom:2px solid #1a1a1a}
 `;
 function demoBanner(scenario) {
-  const links = SCENARIOS.map(([id, label]) => `<li><a href="/?as=${id}"${id === scenario ? ' aria-current="page"' : ''}>${label}</a></li>`).join('');
+  const links = SCENARIOS.map(([id, label]) => `<li><a href="?as=${id}"${id === scenario ? ' aria-current="page"' : ''}>${label}</a></li>`).join('');
   return `<div class="demo-banner" role="region" aria-label="Demo data notice"><p><strong>Demo / sample data.</strong> Nothing here is real usage. Mock server for development only.</p><nav aria-label="Demo scenarios"><ul>${links}</ul></nav></div>`;
 }
 function demoPage(html, scenario) {
@@ -144,8 +144,64 @@ function stats(range) {
   return {
     range, since_ms: since, totals,
     by_day: [...days].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, v]) => ({ day, ...v })),
+    by_hour: hourRows(totals.requests),
     by_agent: sorted(agents), by_model: sorted(models), by_host: sorted(hosts),
   };
+}
+
+const HOUR_WEIGHTS = [1, 1, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 6, 7, 8, 7, 5, 4, 5, 6, 4, 2];
+function hourRows(requests) {
+  const sum = HOUR_WEIGHTS.reduce((a, b) => a + b, 0);
+  return HOUR_WEIGHTS.map((w, hour) => ({ hour, input: 0, output: 0, cache_read: 0, cache_write: 0, requests: Math.round((requests * w) / sum) })).filter((r) => r.requests > 0);
+}
+
+/* ---------- live board and linked activity ---------- */
+
+const minute = (ms) => Math.floor(ms / 60_000) * 60_000;
+const liveUsers = [['grace', 'claude-opus-4-5', 41_200_000, 2], ['linus', 'gpt-5.5', 9_800_000, 5], ['ada', 'claude-sonnet-4-5', 3_100_000, 1], ['ken', 'kimi-k3', 640_000, 11]];
+
+function liveBoard(signedIn) {
+  const now = Date.now();
+  const users = liveUsers
+    .filter(([h]) => h !== 'ada' || (signedIn && user.public))
+    .map(([handle, model, total, ago], i) => ({ handle, model, total, recent: Math.round(total * 0.2), last_ms: minute(now - ago * 60_000 - i * 1000) }));
+  const feed = [];
+  for (let i = 0; i < 14; i++) {
+    const u = users[i % users.length];
+    const at_ms = minute(now - (i * 70_000 + 30_000));
+    if (i % 5 === 4) feed.push({ handle: u.handle, kind: i % 2 ? 'github' : 'wakatime', at_ms, delta: i % 2 ? 2 : 2700 });
+    else feed.push({ handle: u.handle, kind: 'tokens', at_ms, model: u.model, tokens: Math.round(rand() * 90_000 + 2000) });
+  }
+  const tokens = users.reduce((s, u) => s + u.recent, 0);
+  return { window_ms: 900_000, active_users: users.length, active_devices: users.length + 2, tokens, tokens_per_minute: Math.round(tokens / 15), requests: 312, users, feed };
+}
+
+function activityDays(kind) {
+  const days = [];
+  for (let i = 364; i >= 0; i--) {
+    const wave = Math.abs(Math.sin(i / 9)) * Math.abs(Math.cos(i / 31));
+    if (rand() < 0.35 || (i % 7 > 4 && rand() < 0.6)) continue;
+    const value = kind === 'github' ? Math.round(wave * 12) : Math.round(wave * 4.5 * 3600);
+    if (value > 0) days.push({ day: utcDay(Date.now() - i * DAY), value });
+  }
+  return days;
+}
+
+const links = { github: null, wakatime: null };
+const linkDays = {};
+function activity() {
+  const out = {};
+  for (const kind of ['github', 'wakatime']) {
+    const days = links[kind] ? (linkDays[kind] ??= activityDays(kind)) : [];
+    out[kind] = {
+      configured: kind !== 'github' || process.env.DEV_GITHUB !== '0',
+      link: links[kind] ? { account: links[kind], synced_ms: Date.now() - 4 * 60_000, error: null } : null,
+      since_ms: Date.now() - 365 * DAY,
+      total: days.reduce((s, d) => s + d.value, 0),
+      days,
+    };
+  }
+  return out;
 }
 
 function emptyStats(range) {
@@ -218,10 +274,21 @@ async function handle(req, res) {
     return json(res, 200, { range: url.searchParams.get('range') ?? '30d', entries: rows.sort((a, b) => b.total - a.total) });
   }
 
+  if (path === '/api/public/live') return json(res, 200, liveBoard(signedIn), { 'cache-control': 'public, max-age=5' });
+  if (path === '/api/public/summary') {
+    const range = url.searchParams.get('range') ?? '30d';
+    const s = stats(range);
+    return json(res, 200, { range, participants: 41, totals: s.totals, by_day: s.by_day, by_model: s.by_model.map(({ provider, model, ...r }) => ({ provider, model, ...r })) });
+  }
+  if (path === '/api/public/activity') {
+    const sum = (kind) => ({ since_ms: Date.now() - 365 * DAY, days: activityDays(kind) });
+    return json(res, 200, { github: sum('github'), wakatime: sum('wakatime') });
+  }
+
   if (path.startsWith('/api/')) {
     if (!signedIn) return json(res, 401, { error: 'not signed in' });
     if (path === '/api/me') {
-      if (req.method === 'GET') return json(res, 200, { user });
+      if (req.method === 'GET') return json(res, 200, { user: { ...user, github: links.github, wakatime: links.wakatime } });
       if (req.method === 'DELETE') return json(res, 204, undefined, { 'set-cookie': 'phtt_dev=signed-out; Path=/' });
       if (req.method === 'PATCH') {
         const body = await readBody(req);
@@ -231,9 +298,23 @@ async function handle(req, res) {
           user.handle = body.handle;
         }
         if (body.public !== undefined) user.public = !!body.public;
-        return json(res, 200, { user });
+        if (body.github !== undefined) {
+          if (body.github === '') (links.github = null), delete linkDays.github;
+          else if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(body.github)) return json(res, 400, { error: 'invalid GitHub username' });
+          else links.github = body.github;
+        }
+        if (body.wakatime !== undefined) {
+          if (body.wakatime === '') (links.wakatime = null), delete linkDays.wakatime;
+          else {
+            const m = /^https:\/\/wakatime\.com\/share\/@([\w.-]+)\/[0-9a-f-]{36}\.json$/.exec(body.wakatime);
+            if (!m) return json(res, 400, { error: 'not a WakaTime JSON share link' });
+            links.wakatime = `@${m[1]}`;
+          }
+        }
+        return json(res, 200, { user: { ...user, github: links.github, wakatime: links.wakatime } });
       }
     }
+    if (path === '/api/activity') return json(res, 200, activity());
     if (path === '/api/stats') {
       const range = url.searchParams.get('range') ?? '30d';
       return json(res, 200, scenario === 'signed-in' ? stats(range) : emptyStats(range));
@@ -275,13 +356,13 @@ async function handle(req, res) {
     }
   }
 
-  const rel = path === '/' ? 'index.html' : normalize(path).replace(/^([/\\])+/, '');
+  const rel = path === '/' ? 'index.html' : path === '/me' || path === '/install' ? `${path.slice(1)}.html` : normalize(path).replace(/^([/\\])+/, '');
   if (rel.includes('..') || rel.startsWith('dev-server')) return json(res, 404, { error: 'not found' });
   try {
     const data = await readFile(join(ROOT, rel));
     const headers = { 'content-type': TYPES[extname(rel)] ?? 'application/octet-stream', 'content-security-policy': CSP, 'cache-control': 'no-store' };
     let body = data;
-    if (rel === 'index.html') {
+    if (rel === 'index.html' || rel === 'me.html') {
       const asParam = url.searchParams.get('as');
       const as = SCENARIOS.some(([id]) => id === asParam) ? asParam : null;
       if (as) headers['set-cookie'] = `phtt_dev=${as}; Path=/`;

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fbf7ec">
+  <title>Install the collector | Token Tracker for Purdue Hackers (Unofficial)</title>
+  <meta name="description" content="Install the open source collector with one command. It reads token counts from Codex, Claude Code, OMP and Pi, and never sends prompts or replies.">
+  <link rel="canonical" href="https://tokens.phack.sh/install">
+  <link rel="icon" href="glider.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/PixelHackers.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="install.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="/">
+        <svg class="glider" viewBox="0 0 3 3" width="22" height="22" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
+        <span>Token Tracker for Purdue Hackers</span>
+        <span class="tag">Unofficial</span>
+      </a>
+      <div class="bar-right">
+        <nav class="top-nav" aria-label="Main navigation">
+          <a href="/">Live</a>
+          <a href="/#leaderboard">Leaderboard</a>
+          <a href="/install" aria-current="page">Install</a>
+          <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
+        </nav>
+        <a id="signin" class="btn small" href="/auth/login" hidden>Sign in with ID</a>
+        <div id="who" class="who" hidden>
+          <a class="btn small" href="/me">Dashboard</a>
+          <span id="who-name" class="who-name"></span>
+          <button id="logout" class="btn small" type="button">Sign out</button>
+        </div>
+      </div>
+    </div>
+    <div class="dither-rule" aria-hidden="true"></div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <section class="home-hero" aria-labelledby="title">
+      <h1 id="title">Install the<br>collector<span>.</span></h1>
+      <div class="home-hero-side">
+        <p class="lede">One command finds your coding agents, then asks you to approve the device with Purdue Hackers ID.</p>
+      </div>
+    </section>
+
+    <section class="frame dark" aria-labelledby="install-h">
+      <div class="frame-bar"><h2 id="install-h">Run this</h2></div>
+      <div class="frame-body">
+        <div data-install></div>
+        <p class="fine">Read the <a href="/install.sh">shell script</a> or <a href="/install.ps1">PowerShell script</a> first if you like. Run <code>phtt preview</code> to see what would be sent before anything leaves your computer.</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="steps-h">
+      <div class="panel-head"><h2 id="steps-h">What happens next</h2></div>
+      <ol class="steps">
+        <li><strong>The installer finds your agents.</strong> Codex, Claude Code, OMP and Pi are supported today.</li>
+        <li><strong>You approve the device.</strong> A browser tab opens Purdue Hackers ID, and you confirm a short code. No password or key is typed into the terminal.</li>
+        <li><strong>Usage shows up live.</strong> Your <a href="/me">dashboard</a> updates as sessions run. Join the public board from its settings if you want a place on the leaderboard and the live feed.</li>
+      </ol>
+    </section>
+
+    <section class="panel" aria-labelledby="privacy-h">
+      <div class="panel-head"><h2 id="privacy-h">Exactly what is collected</h2></div>
+      <div class="grid2 tight">
+        <div>
+          <h3 class="sent">Sent</h3>
+          <ul class="plain">
+            <li>Timestamp of each model call</li>
+            <li>Agent, provider and model name</li>
+            <li>Token counts: input, output, cache read, cache write, reasoning</li>
+            <li>The host app name when there is one, such as <code>t3</code></li>
+            <li>A random device id and a hashed event id</li>
+            <li>Device name, platform and collector version</li>
+            <li>Your ID user id and display name</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="never">Never sent</h3>
+          <ul class="plain">
+            <li>Prompts or responses</li>
+            <li>Tool calls or their output</li>
+            <li>File paths or project names</li>
+            <li>Secrets, environment variables or API keys</li>
+            <li>Raw transcripts or session files</li>
+            <li>Your email address</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="extras-h">
+      <div class="panel-head"><h2 id="extras-h">Optional: commits and coding time</h2></div>
+      <p>In your dashboard settings you can link a public GitHub username and a WakaTime share link. The server reads daily commit counts and daily coding time from them, never a key or a token of yours. Remove the link and the data goes with it.</p>
+      <p class="fine">Both links are self-reported and unverified, like token counts.</p>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p class="fine"><a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>. Unofficial side project for Purdue Hackers members. Not a Purdue Hackers project and not affiliated with or endorsed by Purdue Hackers. <a href="https://github.com/jeffthepineapple/purdue-hackers-usage/blob/main/docs/api.md">API contract</a>.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
