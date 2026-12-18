@@ -9,7 +9,9 @@ canvas.setAttribute('aria-hidden', 'true');
 document.body.prepend(canvas);
 const ctx = canvas.getContext('2d');
 
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+// Phones repaint a full-screen canvas on the main thread, which makes taps and tab switches lag.
+// They get one still frame at 1x instead.
+const still = matchMedia('(prefers-reduced-motion: reduce), (pointer: coarse), (max-width: 700px)');
 const pointer = { x: -1e4, y: -1e4, power: 0 };
 let cols = 0;
 let rows = 0;
@@ -25,7 +27,7 @@ function readColours() {
 }
 
 function resize() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const dpr = still.matches ? 1 : Math.min(devicePixelRatio || 1, 2);
   canvas.width = Math.ceil(innerWidth * dpr);
   canvas.height = Math.ceil(innerHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -64,7 +66,7 @@ function tick(now) {
 }
 
 function start() {
-  if (!raf && !reduced.matches && document.visibilityState === 'visible') raf = requestAnimationFrame(tick);
+  if (!raf && !still.matches && document.visibilityState === 'visible') raf = requestAnimationFrame(tick);
 }
 
 function stop() {
@@ -78,9 +80,19 @@ addEventListener('pointermove', (e) => {
   pointer.power = 1;
 });
 addEventListener('pointerleave', () => (pointer.power = 0));
-addEventListener('resize', resize);
+// Mobile browsers fire resize as the address bar slides during scroll; reallocating the canvas then is the lag.
+let sized = { w: 0, h: 0 };
+addEventListener('resize', () => {
+  if (innerWidth === sized.w && innerHeight <= sized.h) return;
+  sized = { w: innerWidth, h: innerHeight };
+  resize();
+});
 document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? start() : stop()));
-reduced.addEventListener('change', () => (reduced.matches ? (stop(), draw(performance.now())) : start()));
+still.addEventListener('change', () => {
+  stop();
+  resize();
+  start();
+});
 new MutationObserver(() => {
   readColours();
   draw(performance.now());
@@ -91,5 +103,6 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
 });
 
 readColours();
+sized = { w: innerWidth, h: innerHeight };
 resize();
 start();
