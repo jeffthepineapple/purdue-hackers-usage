@@ -269,7 +269,7 @@ async fn pages_have_their_own_urls_and_stats_report_busy_hours() {
     assert!(page("/me").await.contains("Your dashboard"));
     assert!(page("/install").await.contains("Install the"));
     let home = page("/").await;
-    assert!(home.contains("Coding agent"));
+    assert!(home.contains("Token leaderboard"));
     assert_eq!(
         page("/no-such-page").await,
         home,

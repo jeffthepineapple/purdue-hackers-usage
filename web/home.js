@@ -101,9 +101,18 @@ function pickSeries(e) {
 }
 
 async function init() {
-  const liveBoard = createLiveBoard({ myHandle: () => state.me?.user.handle ?? null });
+  let board;
+  const liveBoard = createLiveBoard({
+    myHandle: () => state.me?.user.handle ?? null,
+    onData: (live) => {
+      const n = live.active_users;
+      $('#pulse').dataset.state = 'live';
+      $('#pulse-text').textContent = n ? `${n} coding now, ${compact(live.tokens)} tokens in 15 min` : 'Nobody coding right now';
+      board?.rerender();
+    },
+  });
   $('#live-slot').replaceWith(liveBoard.el);
-  const board = createLeaderboard({ myHandle: () => state.me?.user.handle ?? null });
+  board = createLeaderboard({ myHandle: () => state.me?.user.handle ?? null, isLive: liveBoard.isActive });
   $('#board-slot').replaceWith(board.el);
   $('#heat-series').addEventListener('click', pickSeries);
   $('#show-cache').addEventListener('change', (e) => {
@@ -128,7 +137,7 @@ async function init() {
   if (state.me) {
     cta.href = '/me';
     cta.firstChild.textContent = 'Open your dashboard';
-    board.refresh();
+    board.rerender();
   }
 }
 

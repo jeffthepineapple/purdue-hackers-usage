@@ -18,8 +18,9 @@ function eventLine(e, me) {
  * The live panel for the last 15 minutes of opted-in activity. `myHandle()` marks the visitor's
  * own rows. Call `start()` once the element is in the page.
  */
-export function createLiveBoard({ myHandle = () => null } = {}) {
+export function createLiveBoard({ myHandle = () => null, onData } = {}) {
   let seen = null;
+  let active = new Set();
   const dot = h('span', { class: 'dot', 'aria-hidden': 'true' });
   const modeText = h('span', {}, MODES.connecting);
   const badge = h('p', { class: 'live', role: 'status', 'data-state': 'connecting' }, dot, modeText);
@@ -33,7 +34,7 @@ export function createLiveBoard({ myHandle = () => null } = {}) {
     { class: 'panel live-board', 'aria-labelledby': 'live-h' },
     h('div', { class: 'panel-head' },
       h('div', {}, h('h2', { id: 'live-h' }, 'Live board'),
-        h('p', { class: 'fine' }, 'The last 15 minutes. Only members who opted in appear, with times rounded to the minute.')),
+        h('p', { class: 'fine' }, 'Last 15 minutes, opted-in members only.')),
       badge),
     stats,
     h('div', { class: 'live-cols' }, h('div', {}, h('h3', {}, 'Live now'), users), h('div', {}, h('h3', {}, 'Event feed'), feed)),
@@ -71,6 +72,8 @@ export function createLiveBoard({ myHandle = () => null } = {}) {
         h('span', { class: 'line' }, ...eventLine(e, me))));
     feed.replaceChildren(...(items.length ? items : [h('li', { class: 'empty' }, 'No events yet. Install the collector and start a session.')]));
     seen = new Set(live.feed.map(keyOf));
+    active = new Set(live.users.map((u) => u.handle));
+    onData?.(live);
   }
 
   function mode(next) {
@@ -90,6 +93,7 @@ export function createLiveBoard({ myHandle = () => null } = {}) {
   return {
     el,
     poll,
+    isActive: (handle) => active.has(handle),
     start() {
       poll();
       setInterval(() => document.visibilityState === 'visible' && poll(), POLL_MS);

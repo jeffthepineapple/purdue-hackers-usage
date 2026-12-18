@@ -698,10 +698,11 @@ async function init() {
   $('#set-handle').value = me.user.handle ?? '';
   wire();
 
-  const liveBoard = createLiveBoard({ myHandle: () => state.me?.user.handle ?? null });
+  const liveBoard = createLiveBoard({ myHandle: () => state.me?.user.handle ?? null, onData: () => board?.rerender() });
   $('#live-slot').replaceWith(liveBoard.el);
   board = createLeaderboard({
     myHandle: () => state.me?.user.handle ?? null,
+    isLive: liveBoard.isActive,
     onRanks: (entries, range) => {
       state.ranks = { entries, range };
       renderRank();
