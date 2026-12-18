@@ -183,6 +183,7 @@ main > * + *, #dash > * + *, .tab-panel > * + * { margin-top: 16px; }
 
 .panel { background: var(--card); border: 1px solid var(--fg); padding: 16px; position: relative; }
 .panel > * + * { margin-top: 12px; }
+.lb-controls { display: flex; flex-wrap: wrap; gap: 8px; }
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .tag { font: 600 12px var(--mono); text-transform: uppercase; border: 1px solid currentColor; padding: 1px 5px; vertical-align: middle; font-family: var(--mono); margin-left: 4px; color: var(--fg-soft); }
 

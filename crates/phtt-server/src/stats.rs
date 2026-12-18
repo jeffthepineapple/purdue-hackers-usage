@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use chrono::{DateTime, Duration as Days, NaiveDate};
 use phtt_core::Agent;
-use rusqlite::{named_params, OptionalExtension, Row};
+use rusqlite::{named_params, params, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -273,9 +273,11 @@ pub async fn stats(
 #[derive(Deserialize)]
 pub struct LeaderboardQuery {
     range: Option<String>,
+    by: Option<String>,
 }
 
-/// `GET /api/leaderboard`: public users with a handle, top 100 by total tokens.
+/// `GET /api/leaderboard`: public users with a handle, top 100 by tokens, coding time or commits.
+/// Every entry carries all three so the page can switch without refetching.
 pub async fn leaderboard(
     State(state): State<Shared>,
     Query(q): Query<LeaderboardQuery>,
@@ -284,34 +286,63 @@ pub async fn leaderboard(
     if range == Range::Day {
         return Err(ApiError::bad_request("range must be 7d, 30d, or all"));
     }
-    let since = range.since_ms(now_ms());
+    let by = match q.by.as_deref() {
+        None | Some("tokens") => "total",
+        Some("coding") => "coding_s",
+        Some("commits") => "commits",
+        Some(_) => {
+            return Err(ApiError::bad_request(
+                "by must be tokens, coding, or commits",
+            ))
+        }
+    };
+    let now = now_ms();
+    let since = range.since_ms(now);
+    let since_day = utc_day(since).to_string();
     let entries = state
         .db
         .call(move |conn| {
             let rows = conn
                 .prepare(&format!(
-                    "SELECT us.handle, {TOTAL}, {SUMS}, (SELECT url FROM user_pictures WHERE user_id = us.id)
-                     FROM usage u JOIN devices d ON d.id = u.device_id JOIN users us ON us.id = d.user_id
-                     WHERE us.public = 1 AND us.handle IS NOT NULL AND u.ts_ms >= ?1
-                     GROUP BY us.id ORDER BY {TOTAL} DESC, us.handle LIMIT 100"
+                    "SELECT us.handle, COALESCE(t.total, 0) AS total, COALESCE(t.input, 0), COALESCE(t.output, 0),
+                            COALESCE(t.cache_read, 0), COALESCE(t.cache_write, 0),
+                            (SELECT url FROM user_pictures WHERE user_id = us.id),
+                            COALESCE(a.coding_s, 0) AS coding_s, COALESCE(a.commits, 0) AS commits
+                     FROM users us
+                     LEFT JOIN (
+                        SELECT d.user_id AS uid, {TOTAL} AS total,
+                               COALESCE(SUM(u.input), 0) AS input, COALESCE(SUM(u.output), 0) AS output,
+                               COALESCE(SUM(u.cache_read), 0) AS cache_read, COALESCE(SUM(u.cache_write), 0) AS cache_write
+                        FROM usage u JOIN devices d ON d.id = u.device_id
+                        WHERE u.ts_ms >= ?1 GROUP BY d.user_id) t ON t.uid = us.id
+                     LEFT JOIN (
+                        SELECT user_id AS uid,
+                               COALESCE(SUM(CASE WHEN kind = 'wakatime' THEN value END), 0) AS coding_s,
+                               COALESCE(SUM(CASE WHEN kind = 'github' THEN value END), 0) AS commits
+                        FROM activity_days WHERE day >= ?2 GROUP BY user_id) a ON a.uid = us.id
+                     WHERE us.public = 1 AND us.handle IS NOT NULL AND {by} > 0
+                     ORDER BY {by} DESC, us.handle LIMIT 100"
                 ))?
-                .query_map([since], |r| {
-                    let sums = Sums::read(r, 2)?;
+                .query_map(params![since, since_day], |r| {
                     Ok(json!({
                         "handle": r.get::<_, String>(0)?,
                         "total": r.get::<_, i64>(1)?,
-                        "input": sums.input,
-                        "output": sums.output,
-                        "cache_read": sums.cache_read,
-                        "cache_write": sums.cache_write,
-                        "picture": r.get::<_, Option<String>>(7)?,
+                        "input": r.get::<_, i64>(2)?,
+                        "output": r.get::<_, i64>(3)?,
+                        "cache_read": r.get::<_, i64>(4)?,
+                        "cache_write": r.get::<_, i64>(5)?,
+                        "picture": r.get::<_, Option<String>>(6)?,
+                        "coding_s": r.get::<_, i64>(7)?,
+                        "commits": r.get::<_, i64>(8)?,
                     }))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(rows)
         })
         .await?;
-    let body = Json(json!({ "range": range.name(), "entries": entries }));
+    let body = Json(
+        json!({ "range": range.name(), "by": q.by.as_deref().unwrap_or("tokens"), "entries": entries }),
+    );
     Ok(([(CACHE_CONTROL, "public, max-age=30")], body).into_response())
 }
 

@@ -270,9 +270,10 @@ async function handle(req, res) {
   }
   if (path === '/api/leaderboard') {
     const mult = { '7d': 0.15, '30d': 1, all: 2.5 }[url.searchParams.get('range')] ?? 1;
-    const rows = others.map(([handle, total]) => ({ handle, total: total * mult, input: total * mult * 0.05, output: total * mult * 0.02, cache_read: total * mult * 0.9, cache_write: total * mult * 0.03 }));
-    if (user.public && user.handle && signedIn) rows.push({ handle: user.handle, total: 2.4e9 * mult, input: 1.2e8, output: 4e7, cache_read: 2.1e9, cache_write: 1e8 });
-    return json(res, 200, { range: url.searchParams.get('range') ?? '30d', entries: rows.sort((a, b) => b.total - a.total) });
+    const by = { coding: 'coding_s', commits: 'commits' }[url.searchParams.get('by')] ?? 'total';
+    const rows = others.map(([handle, total], i) => ({ handle, total: total * mult, input: total * mult * 0.05, output: total * mult * 0.02, cache_read: total * mult * 0.9, cache_write: total * mult * 0.03, coding_s: Math.round(((i * 7919) % 40 + 3) * 3600 * mult), commits: Math.round(((i * 31) % 90 + 2) * mult) }));
+    if (user.public && user.handle && signedIn) rows.push({ handle: user.handle, total: 2.4e9 * mult, input: 1.2e8, output: 4e7, cache_read: 2.1e9, cache_write: 1e8, coding_s: 90000 * mult, commits: 40 * mult });
+    return json(res, 200, { range: url.searchParams.get('range') ?? '30d', by: url.searchParams.get('by') ?? 'tokens', entries: rows.filter((r) => r[by] > 0).sort((a, b) => b[by] - a[by]) });
   }
 
   if (path === '/api/prices') return json(res, 200, { updated_ms: Date.now(), models: [

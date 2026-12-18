@@ -158,11 +158,11 @@ Only the device owner can change it.
 - `event: device` data `{ "id": "dev_...", "last_seen_ms": 0 }` on every ingest call.
 - A comment line `: keepalive` every 20 seconds.
 
-`GET /api/leaderboard?range=7d|30d|all` (no auth)
+`GET /api/leaderboard?range=7d|30d|all&by=tokens|coding|commits` (no auth)
 ```json
-{ "range": "30d", "entries": [ { "handle": "ada", "total": 0, "input": 0, "output": 0, "cache_read": 0, "cache_write": 0 } ] }
+{ "range": "30d", "by": "tokens", "entries": [ { "handle": "ada", "total": 0, "input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "coding_s": 0, "commits": 0 } ] }
 ```
-Only users with `public = true` and a handle appear. At most 100 entries, ordered by `total` descending.
+Only users with `public = true` and a handle appear, and only those with a value above zero for the chosen `by`. At most 100 entries, ordered by `total` (tokens), `coding_s` (seconds of coding time) or `commits`, descending. Coding time and commits are self-reported.
 Counts are self-reported by each collector and the dashboard says so.
 
 ### Public live data (no auth)

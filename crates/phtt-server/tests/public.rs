@@ -217,6 +217,17 @@ async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_ou
         !live.to_string().contains("secret"),
         "repo and message never leave the server"
     );
+    let by_coding = public_get(&s, "/api/leaderboard?range=7d&by=coding").await;
+    assert_eq!(by_coding["entries"][0]["handle"], "ada");
+    assert_eq!(by_coding["entries"][0]["coding_s"], 120);
+    assert_eq!(by_coding["entries"][0]["commits"], 5);
+    let by_commits = public_get(&s, "/api/leaderboard?range=7d&by=commits").await;
+    assert_eq!(by_commits["entries"][0]["commits"], 5);
+    assert_eq!(
+        public_get(&s, "/api/leaderboard?range=all&by=tokens").await["entries"],
+        json!([]),
+        "no tokens, so not ranked by tokens"
+    );
     let days = public_get(&s, "/api/public/activity").await;
     assert_eq!(days["github"]["total"], 5);
     assert_eq!(days["wakatime"]["total"], 120);
