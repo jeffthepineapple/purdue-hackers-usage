@@ -240,6 +240,15 @@
             <h3 id="coding-h">Coding time</h3>
             <p id="coding-help" class="fine"></p>
             <label class="check"><input type="checkbox" id="coding-enabled"> Record my coding time</label>
+            <details class="howto">
+              <summary>How to set it up</summary>
+              <ol>
+                <li>Run <code>phtt setup</code> on the machine you code on. It points the WakaTime plugin here by writing <code>~/.wakatime.cfg</code>. Nothing to copy or paste.</li>
+                <li>Install the WakaTime plugin in your editor: the "WakaTime" extension in VS Code or Cursor, the plugin in JetBrains IDEs, or <code>vim-wakatime</code> in Vim and Neovim. If it asks for an API key, close the prompt. The config file already has one.</li>
+                <li>Tick the box above, then code for a few minutes. Your time appears here and on the leaderboard under Coding.</li>
+              </ol>
+              <p class="fine">Already have a WakaTime account key in <code>~/.wakatime.cfg</code>? Setup leaves it alone so your real account keeps working. To report here instead, delete the <code>api_key</code> and <code>api_url</code> lines and run <code>phtt setup</code> again. Only the time of each heartbeat is kept.</p>
+            </details>
           </div>
           <div class="danger">
             <h3>Delete account</h3>

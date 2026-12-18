@@ -363,6 +363,10 @@ tr.me td { background: var(--muted); font-weight: 700; }
 #github-form input { flex: 1 1 200px; min-width: 0; }
 .coding { margin-top: 28px; }
 .coding .code { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--rule); background: var(--card); font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.howto { margin: 12px 0; }
+.howto summary { cursor: pointer; font: 600 14px var(--mono); min-height: 44px; display: flex; align-items: center; }
+.howto ol { margin: 8px 0; padding-left: 22px; display: grid; gap: 8px; }
+.howto code { font: 13px var(--mono); overflow-wrap: anywhere; }
 .coding .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .danger { border-top: 1px dashed var(--danger); padding-top: 14px; margin-top: 18px; }
 .danger h3 { color: var(--danger); }
