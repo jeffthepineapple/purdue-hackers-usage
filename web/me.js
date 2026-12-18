@@ -565,14 +565,21 @@ function linkStatus(link) {
 
 function renderLinks() {
   const gh = state.activity?.github;
-  const input = $('#set-github');
-  input.disabled = gh ? !gh.configured : false;
-  $('#unlink-github').hidden = !gh?.link;
-  $('#github-help').textContent = gh && !gh.configured
-    ? 'GitHub tracking is not enabled on this server yet.'
-    : gh?.link
-      ? `Linked as ${gh.link.account}. ${linkStatus(gh.link)} Type a different username to replace it.`
-      : 'Your public username. The server reads your daily commit counts from GitHub. Self-reported, so anyone could claim any name, and the first claim wins.';
+  const link = gh?.link;
+  $('#github-linked').hidden = !link;
+  $('#github-form').hidden = !!link;
+  if (link) {
+    const name = $('#github-name');
+    name.textContent = `@${link.account}`;
+    name.href = `https://github.com/${encodeURIComponent(link.account)}`;
+    $('#github-status').textContent = linkStatus(link);
+  }
+  $('#set-github').disabled = gh ? !gh.configured : false;
+  $('#github-help').textContent = link
+    ? 'Pushes, pull requests, reviews and issues show on the live board within a couple of minutes. Only the kind and time are kept, never repo names or messages.'
+    : gh && !gh.configured
+      ? 'GitHub tracking is not enabled on this server yet.'
+      : 'Your public username. The server reads your daily commit counts and public events from GitHub. Self-reported, so anyone could claim any name, and the first claim wins.';
   renderCoding();
 }
 
@@ -630,6 +637,7 @@ async function patchMe(body) {
   $('#set-handle').value = state.me.user.handle ?? '';
   $('#set-github').value = '';
   setText($('#settings-msg'), '');
+  setText($('#github-msg'), '');
   board.refresh();
   renderRank();
   await loadActivity();
@@ -644,8 +652,6 @@ async function saveSettings(e) {
   if (pub && !handle && !state.me.user.handle) return setText(msg, 'Choose a handle to appear on the leaderboard.');
   const body = { public: pub };
   if (handle) body.handle = handle;
-  const github = $('#set-github').value.trim();
-  if (github) body.github = github;
   try {
     await patchMe(body);
     toast('Settings saved');
@@ -654,12 +660,24 @@ async function saveSettings(e) {
   }
 }
 
+async function linkGithub(e) {
+  e.preventDefault();
+  const github = $('#set-github').value.trim();
+  if (!github) return setText($('#github-msg'), 'Type your GitHub username.');
+  try {
+    await patchMe({ github });
+    toast('GitHub linked');
+  } catch (err) {
+    if (!onAuthLost(err)) setText($('#github-msg'), err.message);
+  }
+}
+
 async function unlinkGithub() {
   try {
     await patchMe({ github: '' });
     toast('GitHub removed');
   } catch (err) {
-    if (!onAuthLost(err)) setText($('#settings-msg'), err.message);
+    if (!onAuthLost(err)) setText($('#github-msg'), err.message);
   }
 }
 
@@ -712,6 +730,7 @@ function wire() {
   });
   $('#settings').addEventListener('submit', saveSettings);
   $('#unlink-github').addEventListener('click', unlinkGithub);
+  $('#github-form').addEventListener('submit', linkGithub);
   $('#coding-make').addEventListener('click', makeCodingKey);
   $('#coding-remove').addEventListener('click', removeCodingKey);
   $('#coding-enabled').addEventListener('change', setCodingEnabled);

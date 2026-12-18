@@ -208,19 +208,29 @@
       <div id="panel-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
         <section class="panel" aria-labelledby="settings-h">
           <div class="panel-head"><h2 id="settings-h">Settings</h2></div>
+          <div class="settings linked" id="github-block">
+            <h3 id="github-h">GitHub</h3>
+            <div id="github-linked" hidden>
+              <p class="linked-name"><a id="github-name" href="#" target="_blank" rel="noopener"></a></p>
+              <p id="github-status" class="fine"></p>
+              <p><button id="unlink-github" class="btn small" type="button">Remove GitHub</button></p>
+            </div>
+            <form id="github-form" novalidate hidden>
+              <label for="set-github">GitHub username</label>
+              <div class="row">
+                <input id="set-github" name="github" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="39" aria-describedby="github-help">
+                <button class="btn primary" type="submit">Link GitHub</button>
+              </div>
+            </form>
+            <p id="github-help" class="fine"></p>
+            <p id="github-msg" class="error" role="alert" hidden></p>
+          </div>
           <form id="settings" class="settings" novalidate>
             <label class="check"><input type="checkbox" id="set-public"> Show me on the public leaderboard and live board</label>
             <div class="field">
               <label for="set-handle">Public handle</label>
               <input id="set-handle" name="handle" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="2" maxlength="32" aria-describedby="handle-help">
               <p id="handle-help" class="fine">2 to 32 characters: lowercase letters, digits, hyphen, underscore. Only your handle and totals are shown.</p>
-            </div>
-
-            <div class="field">
-              <label for="set-github">GitHub username</label>
-              <input id="set-github" name="github" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="39" aria-describedby="github-help">
-              <p id="github-help" class="fine"></p>
-              <p><button id="unlink-github" class="btn small" type="button" hidden>Remove GitHub</button></p>
             </div>
 
             <p id="settings-msg" class="error" role="alert" hidden></p>

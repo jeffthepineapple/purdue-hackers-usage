@@ -354,6 +354,12 @@ tr.me td { background: var(--muted); font-weight: 700; }
 
 /* settings */
 .settings { max-width: 520px; }
+.linked { margin-bottom: 28px; }
+.linked-name { margin: 4px 0 6px; font: 600 28px/1.2 var(--mono); overflow-wrap: anywhere; }
+.linked-name a { color: var(--fg); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.linked-name a:hover { color: var(--primary); }
+#github-form .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+#github-form input { flex: 1 1 200px; min-width: 0; }
 .coding { margin-top: 28px; }
 .coding .code { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--rule); background: var(--card); font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .coding .row { display: flex; flex-wrap: wrap; gap: 8px; }
