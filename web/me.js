@@ -181,7 +181,7 @@ function renderNotice() {
 const TOUR = [
   { id: 'install', tab: 'devices', target: '#devices-panel', title: 'Install the collector', text: 'Copy a command from the highlighted box, run it on a machine where you use a coding agent, then approve the device with Purdue Hackers ID. The install commands are in the highlighted box, and your device appears there.' },
   { id: 'github', tab: 'settings', target: '#github-block', title: 'Link your GitHub account', text: 'Type your username in the highlighted box. Commits and pushes then show on the live board. Only the kind of event, a count and the time are kept.' },
-  { id: 'coding', tab: 'settings', target: '.coding', title: 'Track your coding time', text: 'Run phtt setup again, install the WakaTime plugin in your editor, then turn recording on. The highlighted steps explain it.', coding: true },
+  { id: 'coding', tab: 'settings', target: '.coding', title: 'Add the editor plugin', text: 'Coding time comes from the WakaTime plugin in your editor, which you install yourself. Follow the highlighted steps, then accept its data with the button below or the checkbox.', coding: true },
   { id: 'board', tab: 'settings', target: '#settings', title: 'Join the leaderboard', text: 'Tick the box, pick a handle and save. Only your handle and totals are public.' },
   { id: 'explore', tab: 'overview', target: '#board-slot', title: 'Look around', text: 'This is the leaderboard. Rank by tokens, coding time or commits. My stats has your heatmap and models, Devices lists your machines.' },
 ];
@@ -192,7 +192,7 @@ function tourDone(id) {
   const wk = state.activity?.wakatime?.link;
   if (id === 'install') return (state.devices?.length ?? 0) > 0 ? `${state.devices.length} paired` : '';
   if (id === 'github') return gh ? `Linked @${gh.account}` : '';
-  if (id === 'coding') return wk?.enabled ? (wk.synced_ms ? `Recording. Last heartbeat ${relTime(wk.synced_ms)}.` : 'Recording. Waiting for a heartbeat.') : '';
+  if (id === 'coding') return wk?.enabled ? (wk.synced_ms ? `Accepting. Last heartbeat ${relTime(wk.synced_ms)}.` : 'Accepting. Waiting for the editor plugin.') : '';
   if (id === 'board') return me?.public && me?.handle ? `On the board as ${me.handle}` : '';
   return '';
 }
@@ -254,7 +254,7 @@ function wireSetup() {
     try {
       await api('/api/coding', { method: 'PATCH', body: { enabled: true } });
       await loadActivity();
-      toast('Recording coding time');
+      toast('Accepting coding time');
     } catch (err) {
       if (!onAuthLost(err)) setText($('#tour-status'), err.message);
     }
@@ -688,15 +688,15 @@ function renderCoding() {
   $('#coding-enabled').checked = on;
   $('#coding-help').textContent = on
     ? link.synced_ms
-      ? `Recording. Last heartbeat ${relTime(link.synced_ms)}.`
-      : 'Recording. Waiting for the first heartbeat from your editor.'
-    : 'Off. The installer already points WakaTime editor plugins at this server, so turning this on is all it takes. Only the time of each heartbeat is kept. File names, projects and languages are dropped.';
+      ? `Accepting. Last heartbeat from your editor ${relTime(link.synced_ms)}.`
+      : 'Accepting. Waiting for the first heartbeat from your editor plugin.'
+    : 'Off. Coding time needs the WakaTime plugin in your editor. This checkbox only lets the site keep what the plugin sends. Only the time of each heartbeat is kept. File names, projects and languages are dropped.';
 }
 
 async function setCodingEnabled(e) {
   try {
     await api('/api/coding', { method: 'PATCH', body: { enabled: e.target.checked } });
-    toast(e.target.checked ? 'Recording coding time' : 'Coding time off');
+    toast(e.target.checked ? 'Accepting coding time' : 'Coding time off');
   } catch (err) {
     if (!onAuthLost(err)) setText($('#settings-msg'), err.message);
   }
