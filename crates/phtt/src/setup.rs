@@ -490,9 +490,27 @@ fn describe_cutoff(since_ms: Option<i64>) -> String {
     }
 }
 
+/// On macOS, `hostname` follows whatever name the network assigns (DHCP or reverse DNS on
+/// enterprise networks, e.g. `pal-nat186-18-26.itap.purdue.edu`), so prefer the Computer Name
+/// the user chose in System Settings.
+#[cfg(target_os = "macos")]
+fn macos_computer_name() -> Option<String> {
+    let out = std::process::Command::new("scutil")
+        .args(["--get", "ComputerName"])
+        .output()
+        .ok()?;
+    out.status.success().then_some(())?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn macos_computer_name() -> Option<String> {
+    None
+}
+
 pub fn hostname() -> String {
-    std::fs::read_to_string("/etc/hostname")
-        .ok()
+    macos_computer_name()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .or_else(|| std::env::var("COMPUTERNAME").ok())
@@ -501,5 +519,7 @@ pub fn hostname() -> String {
             let out = std::process::Command::new("hostname").output().ok()?;
             Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty())
         })
+        // The server caps device names at 64 characters.
+        .map(|s| s.chars().take(64).collect())
         .unwrap_or_else(|| "device".into())
 }
