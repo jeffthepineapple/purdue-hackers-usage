@@ -15,6 +15,7 @@ use crate::health::source_health;
 use crate::pair::IdClient;
 use crate::service::{self, DryRunSystem, Platform, System};
 use crate::store::Store;
+use crate::ui;
 use crate::upload::{Backoff, UploadError, Uploader};
 use crate::{now_ms, Ctx};
 
@@ -35,6 +36,10 @@ impl Prompter {
         Prompter {
             input: if interactive { terminal_input() } else { None },
         }
+    }
+
+    pub fn interactive(&self) -> bool {
+        self.input.is_some()
     }
 
     pub fn ask(&mut self, question: &str, default: &str) -> String {
@@ -90,7 +95,10 @@ pub async fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<()> {
         println!("Dry run: nothing is written, paired, or installed.\n");
     }
 
-    println!("Looking for coding agents...");
+    if prompt.interactive() && !dry {
+        crate::tui::splash();
+    }
+    println!("{}", ui::bold("Looking for coding agents..."));
     let discoveries = (ctx.discover)(&cfg.env(&ctx.base_env));
     print_discoveries(&discoveries);
 
@@ -117,8 +125,20 @@ pub async fn setup(ctx: &Ctx, args: &SetupArgs) -> Result<()> {
         let choice = match args.backfill {
             Some(b) => b,
             None => {
-                let answer = prompt.ask("Import existing history: none, 7d, 30d, or all", "30d");
-                Backfill::parse(&answer).with_context(|| format!("unknown backfill `{answer}`"))?
+                let picked = if prompt.interactive() {
+                    crate::tui::pick_backfill(Backfill::Days30)
+                } else {
+                    None
+                };
+                match picked {
+                    Some(b) => b,
+                    None => {
+                        let answer =
+                            prompt.ask("Import existing history: none, 7d, 30d, or all", "30d");
+                        Backfill::parse(&answer)
+                            .with_context(|| format!("unknown backfill `{answer}`"))?
+                    }
+                }
             }
         };
         cfg.backfill_since_ms = choice.since_ms(now_ms());
@@ -253,6 +273,11 @@ fn choose_sources(
         None if found.is_empty() => Agent::ALL.to_vec(),
         None => found,
     };
+    if prompt.interactive() {
+        if let Some(picked) = crate::tui::pick_sources(discoveries, &default) {
+            return Ok(dedup(picked));
+        }
+    }
     let default_text: Vec<&str> = default.iter().map(|a| a.slug()).collect();
     let answer = prompt.ask(
         "Sources to collect (comma separated)",

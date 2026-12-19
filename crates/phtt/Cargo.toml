@@ -7,6 +7,9 @@ repository.workspace = true
 description = "Purdue Hackers Usage collector"
 
 [dependencies]
+ratatui = "0.29"
+# Same crate ratatui re-exports; the feature reads keys from /dev/tty so `curl | sh` installs work.
+crossterm = { version = "0.28", features = ["use-dev-tty"] }
 phtt-core.workspace = true
 phtt-adapters.workspace = true
 anyhow.workspace = true
