@@ -475,19 +475,13 @@ input[type='text'].wide { max-width: 520px; }
 
 [hidden] { display: none !important; }
 
-/* ---------- setup guide ---------- */
-.steps-list { list-style: none; margin: 12px 0 0; padding: 0; }
-.steps-list > li { border-top: 1px solid var(--rule); }
-.step-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0; background: none; border: 0; color: var(--fg); font: 600 15px var(--mono); text-align: left; cursor: pointer; }
-.step-mark { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--fg); color: transparent; }
-.step-mark svg { display: block; }
-li[data-done='true'] .step-mark { background: var(--primary); border-color: var(--primary); color: var(--bg); }
-.step-title { flex: 1; min-width: 0; }
-.step-state { font: 13px var(--mono); color: var(--fg-soft); }
-.step-body { padding: 0 0 18px 36px; max-width: 640px; }
-.step-body .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.step-body input[type='text'] { flex: 1 1 200px; min-width: 0; }
-.howto-list { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
-.plain { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
-.linklike { background: none; border: 0; padding: 0; color: var(--fg); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-@media (max-width: 520px) { .step-body { padding-left: 0; } }
+/* ---------- setup tour ---------- */
+.tour-target { outline: 3px solid var(--primary); outline-offset: 8px; scroll-margin: 96px 0 40vh; }
+.tour { position: fixed; z-index: 40; right: 16px; bottom: 16px; width: min(400px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; padding: 16px; background: var(--bg); color: var(--fg); border: 1px solid var(--fg); }
+.tour h2 { margin: 4px 0 8px; font-size: 18px; }
+.tour p { margin: 0 0 10px; }
+.tour-count { font: 13px var(--mono); color: var(--fg-soft); }
+.tour-status { font: 13px var(--mono); min-height: 1.4em; }
+.tour-status[data-done='true'] { color: var(--primary); }
+.tour-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+body.touring main { padding-bottom: 45vh; }

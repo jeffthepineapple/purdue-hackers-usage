@@ -25,12 +25,12 @@ const SERIES_INFO = {
 
 const SETUP_KEY = 'phtt-setup';
 const readSetup = () => {
-  try { return { skipped: [], dismissed: false, ...JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}') }; } catch { return { skipped: [], dismissed: false }; }
+  try { return { dismissed: false, ...JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}') }; } catch { return { dismissed: false }; }
 };
 const writeSetup = (v) => { try { localStorage.setItem(SETUP_KEY, JSON.stringify(v)); } catch { /* storage blocked */ } };
 
 const state = {
-  setupOpen: null,
+  tour: undefined,
   me: null,
   range: '7d',
   stats: null,
@@ -171,129 +171,98 @@ function renderNotice() {
       text = 'Your device is paired and waiting for its first usage. Use any supported agent and numbers appear here live.';
     }
   }
-  notice.hidden = !text || !$('#setup').hidden;
+  notice.hidden = !text || (state.tour !== null && state.tour !== undefined);
   $('#notice-text').textContent = text;
   slot.hidden = !showInstall;
 }
 
-/* ---------- setup guide ---------- */
+/* ---------- setup tour ---------- */
 
-function setupStatus() {
+const TOUR = [
+  { id: 'install', tab: 'devices', target: '#devices-panel', title: 'Install the collector', text: 'Copy a command from the highlighted box, run it on a machine where you use a coding agent, then approve the device with Purdue Hackers ID. The install commands are in the highlighted box, and your device appears there.' },
+  { id: 'github', tab: 'settings', target: '#github-block', title: 'Link your GitHub account', text: 'Type your username in the highlighted box. Commits and pushes then show on the live board. Only the kind of event, a count and the time are kept.' },
+  { id: 'coding', tab: 'settings', target: '.coding', title: 'Track your coding time', text: 'Run phtt setup again, install the WakaTime plugin in your editor, then turn recording on. The highlighted steps explain it.', coding: true },
+  { id: 'board', tab: 'settings', target: '#settings', title: 'Join the leaderboard', text: 'Tick the box, pick a handle and save. Only your handle and totals are public.' },
+  { id: 'explore', tab: 'overview', target: '#board-slot', title: 'Look around', text: 'This is the leaderboard. Rank by tokens, coding time or commits. My stats has your heatmap and models, Devices lists your machines.' },
+];
+
+function tourDone(id) {
   const me = state.me?.user;
   const gh = state.activity?.github?.link;
   const wk = state.activity?.wakatime?.link;
-  return {
-    install: { done: (state.devices?.length ?? 0) > 0, note: state.devices?.length ? `${state.devices.length} paired` : '' },
-    github: { done: !!gh, note: gh ? `@${gh.account}` : '' },
-    coding: { done: wk?.enabled === true, note: wk?.enabled ? (wk.synced_ms ? `last heartbeat ${relTime(wk.synced_ms)}` : 'waiting for a heartbeat') : '' },
-    board: { done: !!(me?.public && me?.handle), note: me?.public && me?.handle ? me.handle : '' },
-    explore: { done: false, note: '' },
-  };
+  if (id === 'install') return (state.devices?.length ?? 0) > 0 ? `${state.devices.length} paired` : '';
+  if (id === 'github') return gh ? `Linked @${gh.account}` : '';
+  if (id === 'coding') return wk?.enabled ? (wk.synced_ms ? `Recording. Last heartbeat ${relTime(wk.synced_ms)}.` : 'Recording. Waiting for a heartbeat.') : '';
+  if (id === 'board') return me?.public && me?.handle ? `On the board as ${me.handle}` : '';
+  return '';
 }
 
 function renderSetup() {
-  const panel = $('#setup');
-  const saved = readSetup();
   if (!state.devices || !state.activity) return;
-  const status = setupStatus();
-  const names = Object.keys(status);
-  const todo = names.filter((n) => n !== 'explore' && !status[n].done);
-  const first = names.find((n) => !status[n].done && !saved.skipped.includes(n)) ?? 'explore';
-  const open = state.setupOpen ?? first;
-  panel.hidden = saved.dismissed;
-  $('#setup-count').textContent = todo.length ? `${names.length - 1 - todo.length} of ${names.length - 1} steps done` : 'All steps done.';
-  for (const li of panel.querySelectorAll('li[data-step]')) {
-    const name = li.dataset.step;
-    const st = status[name];
-    const isOpen = name === open;
-    li.dataset.done = String(st.done);
-    const head = $('.step-head', li);
-    head.setAttribute('aria-expanded', String(isOpen));
-    $('.step-state', li).textContent = st.done ? st.note : saved.skipped.includes(name) ? 'skipped' : '';
-    $('.step-body', li).hidden = !isOpen;
-    for (const b of li.querySelectorAll('[data-skip]')) b.hidden = st.done;
+  if (state.tour === undefined) {
+    const saved = readSetup();
+    const first = TOUR.findIndex((t) => t.id !== 'explore' && !tourDone(t.id));
+    state.tour = saved.dismissed || first < 0 ? null : first;
+    if (state.tour !== null) goStep(state.tour);
   }
-  $('#setup-install-wait').hidden = status.install.done;
-  renderNotice();
+  drawTour();
 }
 
-function openStep(name) {
-  state.setupOpen = name;
-  renderSetup();
+function goStep(i) {
+  state.tour = Math.max(0, Math.min(TOUR.length - 1, i));
+  const step = TOUR[state.tour];
+  selectTab(step.tab);
+  if (step.coding) $('.coding .howto').open = true;
+  drawTour();
+  requestAnimationFrame(() => $(step.target)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+}
+
+function drawTour() {
+  for (const el of document.querySelectorAll('.tour-target')) el.classList.remove('tour-target');
+  const card = $('#tour');
+  const on = state.tour !== null && state.tour !== undefined;
+  card.hidden = !on;
+  document.body.classList.toggle('touring', on);
+  renderNotice();
+  if (!on) return;
+  const step = TOUR[state.tour];
+  $(step.target)?.classList.add('tour-target');
+  $('#tour-count').textContent = `Step ${state.tour + 1} of ${TOUR.length}`;
+  $('#tour-title').textContent = step.title;
+  $('#tour-text').textContent = step.text;
+  $('#tour-coding').hidden = !step.coding || !!tourDone('coding');
+  const done = tourDone(step.id);
+  const status = $('#tour-status');
+  status.textContent = done || (step.id === 'install' ? 'Waiting for a device. This updates by itself.' : '');
+  status.dataset.done = String(!!done);
+  $('#tour-back').hidden = state.tour === 0;
+  const last = state.tour === TOUR.length - 1;
+  $('#tour-next').textContent = last ? 'Finish' : done ? 'Next' : 'Skip';
+}
+
+function closeTour(forever) {
+  state.tour = null;
+  if (forever) writeSetup({ ...readSetup(), dismissed: true });
+  drawTour();
 }
 
 function wireSetup() {
-  $('#setup-steps').addEventListener('click', (e) => {
-    const head = e.target.closest('.step-head');
-    if (head) {
-      const name = head.closest('li').dataset.step;
-      return openStep(state.setupOpen === name ? '' : name);
-    }
-    const skip = e.target.closest('[data-skip]');
-    if (skip) {
-      const saved = readSetup();
-      writeSetup({ ...saved, skipped: [...new Set([...saved.skipped, skip.dataset.skip])] });
-      state.setupOpen = null;
-      return renderSetup();
-    }
-    const go = e.target.closest('[data-goto]');
-    if (go) selectTab(go.dataset.goto);
-  });
-  $('#setup-github-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const msg = $('#setup-github-msg');
-    const github = $('#setup-github').value.trim();
-    if (!github) return setText(msg, 'Type your GitHub username.');
-    try {
-      await patchMe({ github });
-      setText(msg, '');
-      state.setupOpen = null;
-      toast('GitHub linked');
-    } catch (err) {
-      if (!onAuthLost(err)) setText(msg, err.message);
-    }
-  });
-  $('#setup-coding-on').addEventListener('click', async () => {
+  $('#tour-back').addEventListener('click', () => goStep(state.tour - 1));
+  $('#tour-next').addEventListener('click', () => (state.tour === TOUR.length - 1 ? closeTour(true) : goStep(state.tour + 1)));
+  $('#tour-close').addEventListener('click', () => closeTour(true));
+  $('#tour-coding-on').addEventListener('click', async () => {
     try {
       await api('/api/coding', { method: 'PATCH', body: { enabled: true } });
       await loadActivity();
-      state.setupOpen = null;
-      renderSetup();
       toast('Recording coding time');
     } catch (err) {
-      if (!onAuthLost(err)) setText($('#setup-coding-msg'), err.message);
+      if (!onAuthLost(err)) setText($('#tour-status'), err.message);
     }
   });
-  $('#setup-board-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const msg = $('#setup-board-msg');
-    const handle = $('#setup-handle').value.trim() || state.me.user.handle || '';
-    if (!/^[a-z0-9_-]{2,32}$/.test(handle)) return setText(msg, 'Handle must be 2 to 32 characters: a-z, 0-9, hyphen, underscore.');
-    try {
-      await patchMe({ public: true, handle });
-      $('#set-public').checked = true;
-      setText(msg, '');
-      state.setupOpen = null;
-      renderSetup();
-      toast('You are on the board');
-    } catch (err) {
-      if (!onAuthLost(err)) setText(msg, err.message);
-    }
-  });
-  $('#setup-dismiss').addEventListener('click', hideSetup);
-  $('#setup-done').addEventListener('click', hideSetup);
   $('#setup-reopen').addEventListener('click', () => {
-    writeSetup({ ...readSetup(), dismissed: false, skipped: [] });
-    state.setupOpen = null;
-    renderSetup();
-    selectTab('overview');
-    $('#setup').scrollIntoView({ block: 'start' });
+    writeSetup({ ...readSetup(), dismissed: false });
+    goStep(0);
   });
-}
-
-function hideSetup() {
-  writeSetup({ ...readSetup(), dismissed: true });
-  renderSetup();
 }
 
 /* ---------- overview tiles ---------- */
@@ -679,6 +648,7 @@ async function loadActivity() {
   try {
     state.activity = await api('/api/activity');
     renderLinks();
+    renderSetup();
     drawHeat();
   } catch (err) {
     onAuthLost(err);
@@ -735,6 +705,7 @@ async function setCodingEnabled(e) {
 
 async function patchMe(body) {
   state.me = await api('/api/me', { method: 'PATCH', body });
+  renderSetup();
   $('#set-handle').value = state.me.user.handle ?? '';
   $('#set-github').value = '';
   setText($('#settings-msg'), '');
@@ -886,7 +857,7 @@ async function init() {
   await Promise.all([loadStats(), loadDevices(), loadActivity(), refreshPrices()]);
   setInterval(() => document.visibilityState === 'visible' && refreshPrices(), REFRESH_MS);
   // While the guide is open it follows pairing and heartbeats as they happen.
-  setInterval(() => document.visibilityState === 'visible' && !$('#setup').hidden && (loadDevices(), loadActivity()), 10_000);
+  setInterval(() => document.visibilityState === 'visible' && state.tour !== null && state.tour !== undefined && (loadDevices(), loadActivity()), 10_000);
   startLive();
 }
 

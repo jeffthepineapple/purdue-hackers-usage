@@ -67,72 +67,6 @@
       </div>
 
       <div id="panel-overview" class="tab-panel" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
-        <section id="setup" class="panel" aria-labelledby="setup-h" hidden>
-          <div class="panel-head">
-            <div><h2 id="setup-h">Get set up</h2><p id="setup-count" class="fine" role="status"></p></div>
-            <button id="setup-dismiss" class="btn small" type="button">Hide guide</button>
-          </div>
-          <ol id="setup-steps" class="steps-list">
-            <li data-step="install">
-              <button class="step-head" type="button" aria-expanded="false"><span class="step-mark" aria-hidden="true"><svg viewBox="0 0 12 12" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="2" d="m2 6.5 3 3 5-7"/></svg></span><span class="step-title">Install the collector</span><span class="step-state"></span></button>
-              <div class="step-body" hidden>
-                <p>Run this on a machine where you use a coding agent, then approve the device with Purdue Hackers ID.</p>
-                <div data-install></div>
-                <p id="setup-install-wait" class="fine" hidden>Waiting for a device to pair. This page updates by itself.</p>
-              </div>
-            </li>
-            <li data-step="github">
-              <button class="step-head" type="button" aria-expanded="false"><span class="step-mark" aria-hidden="true"><svg viewBox="0 0 12 12" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="2" d="m2 6.5 3 3 5-7"/></svg></span><span class="step-title">Link your GitHub account</span><span class="step-state"></span></button>
-              <div class="step-body" hidden>
-                <p>Your commits and pushes show on the live board and in the Commits ranking. Only the kind of event, a count and the time are kept. Never repo names or messages.</p>
-                <form id="setup-github-form" class="row" novalidate>
-                  <label class="sr-only" for="setup-github">GitHub username</label>
-                  <input id="setup-github" type="text" placeholder="GitHub username" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="39">
-                  <button class="btn primary" type="submit">Link GitHub</button>
-                  <button class="btn" type="button" data-skip="github">Skip</button>
-                </form>
-                <p id="setup-github-msg" class="error" role="alert" hidden></p>
-              </div>
-            </li>
-            <li data-step="coding">
-              <button class="step-head" type="button" aria-expanded="false"><span class="step-mark" aria-hidden="true"><svg viewBox="0 0 12 12" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="2" d="m2 6.5 3 3 5-7"/></svg></span><span class="step-title">Track your coding time</span><span class="step-state"></span></button>
-              <div class="step-body" hidden>
-                <ol class="howto-list">
-                  <li>Run <code>phtt setup</code> again on your coding machine. It writes <code>~/.wakatime.cfg</code> for you.</li>
-                  <li>Install the WakaTime plugin in your editor: the "WakaTime" extension in VS Code or Cursor, the JetBrains plugin, or <code>vim-wakatime</code>. Close any API key prompt.</li>
-                  <li>Turn recording on, then code for a few minutes.</li>
-                </ol>
-                <p class="row"><button id="setup-coding-on" class="btn primary" type="button">Turn on coding time</button><button class="btn" type="button" data-skip="coding">Skip</button></p>
-                <p id="setup-coding-msg" class="fine" role="status"></p>
-              </div>
-            </li>
-            <li data-step="board">
-              <button class="step-head" type="button" aria-expanded="false"><span class="step-mark" aria-hidden="true"><svg viewBox="0 0 12 12" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="2" d="m2 6.5 3 3 5-7"/></svg></span><span class="step-title">Join the leaderboard</span><span class="step-state"></span></button>
-              <div class="step-body" hidden>
-                <p>Pick a public handle. Only the handle and your totals are shown to others.</p>
-                <form id="setup-board-form" class="row" novalidate>
-                  <label class="sr-only" for="setup-handle">Public handle</label>
-                  <input id="setup-handle" type="text" placeholder="handle" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="2" maxlength="32">
-                  <button class="btn primary" type="submit">Join the board</button>
-                  <button class="btn" type="button" data-skip="board">Skip</button>
-                </form>
-                <p id="setup-board-msg" class="error" role="alert" hidden></p>
-              </div>
-            </li>
-            <li data-step="explore">
-              <button class="step-head" type="button" aria-expanded="false"><span class="step-mark" aria-hidden="true"><svg viewBox="0 0 12 12" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="2" d="m2 6.5 3 3 5-7"/></svg></span><span class="step-title">Look around</span><span class="step-state"></span></button>
-              <div class="step-body" hidden>
-                <ul class="plain">
-                  <li><a href="/">Leaderboard</a>, ranked by tokens, coding time or commits.</li>
-                  <li><button class="linklike" type="button" data-goto="stats">My stats</button> has your heatmap, models and cost estimate.</li>
-                  <li><button class="linklike" type="button" data-goto="devices">Devices</button> lists your machines and lets you name them.</li>
-                  <li><button class="linklike" type="button" data-goto="settings">Settings</button> controls what is public.</li>
-                </ul>
-                <p><button id="setup-done" class="btn primary" type="button">Done, hide this guide</button></p>
-              </div>
-            </li>
-          </ol>
-        </section>
         <div id="notice" class="notice" hidden>
           <p id="notice-text"></p>
           <div data-install hidden></div>
@@ -273,7 +207,7 @@
 
       <div id="panel-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
         <section class="panel" aria-labelledby="settings-h">
-          <div class="panel-head"><h2 id="settings-h">Settings</h2><button id="setup-reopen" class="btn small" type="button">Setup guide</button></div>
+          <div class="panel-head"><h2 id="settings-h">Settings</h2><button id="setup-reopen" class="btn small" type="button">Take the tour</button></div>
           <div class="settings linked" id="github-block">
             <h3 id="github-h">GitHub</h3>
             <div id="github-linked" hidden>
@@ -323,6 +257,18 @@
           </div>
         </section>
       </div>
+      <aside id="tour" class="tour" role="region" aria-labelledby="tour-title" hidden>
+        <p id="tour-count" class="tour-count"></p>
+        <h2 id="tour-title"></h2>
+        <p id="tour-text"></p>
+        <p id="tour-coding" hidden><button id="tour-coding-on" class="btn primary" type="button">Turn on coding time</button></p>
+        <p id="tour-status" class="tour-status" role="status"></p>
+        <div class="tour-actions">
+          <button id="tour-back" class="btn small" type="button">Back</button>
+          <button id="tour-next" class="btn small primary" type="button">Next</button>
+          <button id="tour-close" class="btn small" type="button">Close tour</button>
+        </div>
+      </aside>
     </div>
   </main>
 
