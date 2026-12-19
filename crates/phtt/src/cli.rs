@@ -62,6 +62,12 @@ pub enum Command {
         /// Release to install, for example 0.2.0. Default: latest.
         #[arg(long)]
         version: Option<String>,
+        /// Only report whether a newer release exists.
+        #[arg(long, conflicts_with_all = ["version", "auto"])]
+        check: bool,
+        /// Turn automatic updates on or off. The background collector checks once a day.
+        #[arg(long, value_enum, conflicts_with = "version")]
+        auto: Option<Toggle>,
     },
     /// Stop the service, revoke this device, and delete credentials.
     Uninstall {
@@ -71,6 +77,12 @@ pub enum Command {
         #[arg(long, short)]
         yes: bool,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Toggle {
+    On,
+    Off,
 }
 
 #[derive(Debug, Subcommand)]

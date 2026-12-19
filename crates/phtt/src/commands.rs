@@ -13,6 +13,7 @@ use crate::health::source_health;
 use crate::service::{self, Platform};
 use crate::setup::Prompter;
 use crate::store::Store;
+use crate::ui;
 use crate::upload::build_request;
 use crate::{now_ms, Ctx, UsageError};
 
@@ -28,6 +29,7 @@ pub struct StatusReport {
     pub pending_records: u64,
     pub last_upload_ms: Option<i64>,
     pub service: String,
+    pub auto_update: bool,
     pub sources: Vec<SourceStatus>,
 }
 
@@ -96,6 +98,7 @@ pub fn status_report(ctx: &Ctx) -> Result<StatusReport> {
             .transpose()?
             .flatten(),
         service: service_state(ctx).to_string(),
+        auto_update: cfg.auto_update_on(),
         sources,
     })
 }
@@ -159,27 +162,43 @@ pub fn status(ctx: &Ctx, json: bool) -> Result<()> {
                 .unwrap_or_default()
         ),
     };
-    println!("server        {}", report.server);
+    let pairing = if !report.paired || report.revoked {
+        ui::red(&pairing)
+    } else {
+        ui::green(&pairing)
+    };
+    let uploads = if report.paused {
+        ui::yellow("paused (`phtt resume` to continue)")
+    } else {
+        ui::green("on")
+    };
+    let row = |label: &str, value: String| println!("{} {value}", ui::dim(&format!("{label:<13}")));
     println!(
-        "device        {}",
-        report.device_name.as_deref().unwrap_or("-")
+        "{}",
+        ui::bold(&format!("phtt {}", env!("CARGO_PKG_VERSION")))
     );
-    println!("pairing       {pairing}");
-    println!(
-        "uploads       {}",
-        if report.paused {
-            "paused (`phtt resume` to continue)"
+    row("server", report.server.clone());
+    row(
+        "device",
+        report.device_name.as_deref().unwrap_or("-").to_string(),
+    );
+    row("pairing", pairing);
+    row("uploads", uploads);
+    row("queued", format!("{} records", report.pending_records));
+    row(
+        "last upload",
+        report.last_upload_ms.map_or("never".into(), ago),
+    );
+    row("service", report.service.clone());
+    row(
+        "updates",
+        if report.auto_update {
+            "automatic (`phtt update --check` to look now)".to_string()
         } else {
-            "on"
-        }
+            "manual (`phtt update`)".to_string()
+        },
     );
-    println!("queued        {} records", report.pending_records);
-    println!(
-        "last upload   {}",
-        report.last_upload_ms.map_or("never".into(), ago)
-    );
-    println!("service       {}", report.service);
-    println!("sources");
+    println!("{}", ui::bold("sources"));
     for s in &report.sources {
         let state = serde_json::to_value(s.state)?
             .as_str()
@@ -377,9 +396,9 @@ struct Doctor {
 impl Doctor {
     fn report(&mut self, verdict: Verdict, check: &str, detail: impl std::fmt::Display) {
         let tag = match verdict {
-            Verdict::Ok => "ok  ",
-            Verdict::Warn => "warn",
-            Verdict::Fail => "FAIL",
+            Verdict::Ok => ui::green("ok  "),
+            Verdict::Warn => ui::yellow("warn"),
+            Verdict::Fail => ui::red("FAIL"),
         };
         self.failed |= verdict == Verdict::Fail;
         println!("[{tag}] {check:<14} {detail}");

@@ -98,7 +98,18 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             Command::Resume => commands::set_paused(&ctx, false).await,
             Command::Doctor => commands::doctor(&ctx).await,
             Command::Hook { .. } => unreachable!("hook commands return before the runtime starts"),
-            Command::Update { version } => update::update(&ctx, version.as_deref()).await,
+            Command::Update {
+                version,
+                check,
+                auto: Some(toggle),
+                ..
+            } => {
+                let _ = (version, check);
+                update::set_auto(&ctx, toggle == phtt::cli::Toggle::On)
+            }
+            Command::Update { version, check, .. } => {
+                update::update(&ctx, version.as_deref(), check).await
+            }
             Command::Uninstall { purge, yes } => commands::uninstall(&ctx, purge, yes).await,
         }
     })

@@ -12,6 +12,7 @@ pub mod paths;
 pub mod service;
 pub mod setup;
 pub mod store;
+pub mod ui;
 pub mod update;
 pub mod upload;
 pub mod wakatime;

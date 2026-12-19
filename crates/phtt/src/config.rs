@@ -24,6 +24,9 @@ pub struct Config {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backfill_since_ms: Option<i64>,
     pub paused: bool,
+    /// The collector installs new releases by itself. `None` means on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_update: Option<bool>,
     /// Additional directories per agent, added with `phtt sources add`.
     pub extra_roots: BTreeMap<Agent, Vec<PathBuf>>,
 }
@@ -55,6 +58,10 @@ impl Config {
             .or(self.server.as_deref())
             .unwrap_or(phtt_core::consts::DEFAULT_SERVER_URL);
         url.trim_end_matches('/').to_string()
+    }
+
+    pub fn auto_update_on(&self) -> bool {
+        self.auto_update.unwrap_or(true)
     }
 
     pub fn enabled(&self, agent: Agent) -> bool {

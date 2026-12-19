@@ -51,7 +51,7 @@ environment variables described at the top of `install.ps1`.
 | `phtt pause`, `phtt resume` | Stop and restart reporting |
 | `phtt doctor` | Diagnose configuration, credentials and server reachability |
 | `phtt hook config <codex\|claude-code>` | Print an optional completion hook for an agent |
-| `phtt update` | Upgrade to the latest release |
+| `phtt update` | Upgrade to the latest release. `--check` only looks, `--auto on\|off` controls the daily automatic update by the background collector |
 | `phtt uninstall` | Remove the collector and revoke this device |
 
 Run `phtt <command> --help` for flags.

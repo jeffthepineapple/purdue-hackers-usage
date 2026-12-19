@@ -20,6 +20,9 @@ use crate::{now_ms, Ctx};
 
 const RECONCILE_EVERY: Duration = Duration::from_secs(30);
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(60);
+/// The first update check waits for the collector to settle; later ones run daily.
+const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(5 * 60);
+const UPDATE_EVERY: Duration = Duration::from_secs(24 * 3600);
 const FLUSH_DELAY: Duration = Duration::from_secs(3);
 /// An agent's completion hook fires as its last session lines land; wait a moment for them.
 const HOOK_SETTLE: Duration = Duration::from_secs(1);
@@ -102,12 +105,14 @@ struct Schedule {
     heartbeat: Instant,
     flush: Option<Instant>,
     settle: Option<Instant>,
+    update: Instant,
 }
 
 impl Schedule {
     fn next_wake(&self) -> Instant {
         [
             Some(self.reconcile),
+            Some(self.update),
             Some(self.heartbeat),
             self.flush,
             self.settle,
@@ -168,6 +173,7 @@ pub async fn run_forever(ctx: &Ctx) -> Result<()> {
         heartbeat: start,
         flush: Some(start),
         settle: None,
+        update: start + FIRST_UPDATE_CHECK,
     };
     let mut shutdown = std::pin::pin!(shutdown_signal());
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "collector started");
@@ -228,6 +234,28 @@ pub async fn run_forever(ctx: &Ctx) -> Result<()> {
             let report = tokio::task::block_in_place(|| scan_enabled(ctx, &cfg, &mut store));
             note_scan(report, &mut due, now);
             store.prune_clean(now_ms() - KEEP_CLEAN_MS)?;
+        }
+
+        if due.update <= now {
+            due.update = now + UPDATE_EVERY;
+            if cfg.auto_update_on() {
+                match crate::update::auto_update(ctx).await {
+                    Ok(Some(version)) => {
+                        tracing::info!(version, "installed an update");
+                        match crate::update::restart_service(ctx) {
+                            Ok(true) => {}
+                            Ok(false) => tracing::info!(
+                                "not running as a service; restart phtt to use the new version"
+                            ),
+                            Err(e) => {
+                                tracing::warn!(error = %e, "could not restart after the update")
+                            }
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => tracing::warn!(error = %e, "update check failed"),
+                }
+            }
         }
 
         let heartbeat = due.heartbeat <= now;

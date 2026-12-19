@@ -614,9 +614,17 @@ async fn update_verifies_and_swaps_the_binary_then_restarts_the_service() {
             ]
         }));
     }
-    let err = update::update(&ctx, None).await.unwrap_err();
+    let err = update::update(&ctx, None, false).await.unwrap_err();
     assert!(err.to_string().contains("checksum"), "{err}");
     assert_eq!(std::fs::read(&ctx.exe).unwrap(), b"old binary");
+    let err = update::auto_update(&ctx).await.unwrap_err();
+    assert!(err.to_string().contains("checksum"), "{err}");
+    update::update(&ctx, None, true).await.unwrap();
+    assert_eq!(
+        std::fs::read(&ctx.exe).unwrap(),
+        b"old binary",
+        "--check never installs"
+    );
 
     w.server
         .state
@@ -626,12 +634,16 @@ async fn update_verifies_and_swaps_the_binary_then_restarts_the_service() {
         .as_mut()
         .unwrap()["assets"][1]["browser_download_url"] =
         json!(format!("{}/dl/{archive}.sha256", w.server.url));
-    update::update(&ctx, None).await.unwrap();
+    assert_eq!(
+        update::auto_update(&ctx).await.unwrap().as_deref(),
+        Some("9.9.9")
+    );
     assert_eq!(std::fs::read(&ctx.exe).unwrap(), b"new binary");
     assert_eq!(
         std::fs::read(ctx.exe.with_file_name("phtt.prev")).unwrap(),
         b"old binary"
     );
+    assert!(update::restart_service(&ctx).unwrap());
     assert!(w
         .system
         .commands
@@ -639,6 +651,19 @@ async fn update_verifies_and_swaps_the_binary_then_restarts_the_service() {
         .unwrap()
         .iter()
         .any(|c| c == "systemctl --user try-restart phtt.service"));
+
+    w.server
+        .state
+        .lock()
+        .unwrap()
+        .release_json
+        .as_mut()
+        .unwrap()["tag_name"] = json!(format!("v{}", env!("CARGO_PKG_VERSION")));
+    assert_eq!(
+        update::auto_update(&ctx).await.unwrap(),
+        None,
+        "already current"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
