@@ -45,7 +45,7 @@ function drawHeat() {
   $('#heat-help').textContent =
     state.series === 'tokens'
       ? ''
-      : 'Self-reported. Link GitHub or editor coding time in your dashboard settings, and appear on the board by joining it there.';
+      : 'Self-reported. Link GitHub or add the WakaTime editor plugin in your dashboard settings, and appear on the board by joining it there.';
 }
 
 async function loadActivity() {
