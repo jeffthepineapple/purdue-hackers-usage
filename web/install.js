@@ -15,7 +15,6 @@ const PROMPT = `Install the Token Tracker collector (phtt) on this machine for m
 Only token counts are collected. No prompts, replies, paths or secrets are sent, and \`phtt preview\` shows exactly what would be sent. Do not edit any other files. If a step fails, stop and tell me the error.`;
 
 function mountAgentPrompt() {
-  const slot = document.querySelector('[data-agent-prompt]');
   const code = h('code', {}, PROMPT);
   const copy = h('button', { class: 'btn primary', type: 'button', 'aria-label': 'Copy agent install prompt' }, 'Copy prompt');
   let timer;
@@ -34,18 +33,21 @@ function mountAgentPrompt() {
     timer = setTimeout(() => (copy.textContent = 'Copy prompt'), 2500);
   });
 
-  const me = h('div', { class: 'tab-body', id: 'tab-me', role: 'tabpanel', 'aria-labelledby': 'tabbtn-me' },
-    h('p', {}, 'Paste the command above into your terminal. It opens an ID sign-in in your browser.'),
-    h('p', { class: 'fine' }, 'Windows uses the PowerShell command. Run ', h('code', {}, 'phtt preview'), ' to see what is sent.'));
-  const agent = h('div', { class: 'tab-body', id: 'tab-agent', role: 'tabpanel', 'aria-labelledby': 'tabbtn-agent', hidden: true },
+  const agent = document.querySelector('[data-agent-prompt]');
+  agent.append(
     h('div', { class: 'tab-row' },
       h('p', { class: 'fine' }, 'Paste into Claude Code, Codex, OMP or Pi. It installs, then waits for you to approve the sign-in.'),
       copy),
     h('div', { class: 'command' }, h('pre', {}, code)));
 
-  const tabs = [['me', 'For me', me], ['agent', 'For my agent', agent]].map(([id, label, panel]) =>
-    h('button', { class: 'tab', type: 'button', role: 'tab', id: `tabbtn-${id}`, 'aria-controls': `tab-${id}`, 'aria-selected': String(id === 'me'), tabindex: id === 'me' ? '0' : '-1' }, label));
-  const panels = [me, agent];
+  const root = document.querySelector('[data-tabs]');
+  const panels = [...root.querySelectorAll('[data-tab]')];
+  const tabs = panels.map((panel, i) => {
+    panel.setAttribute('role', 'tabpanel');
+    panel.id = `tab-${i}`;
+    panel.setAttribute('aria-labelledby', `tabbtn-${i}`);
+    return h('button', { class: 'tab', type: 'button', role: 'tab', id: `tabbtn-${i}`, 'aria-controls': `tab-${i}` }, panel.dataset.tab);
+  });
   const select = (i, focus) => {
     tabs.forEach((t, n) => {
       t.setAttribute('aria-selected', String(n === i));
@@ -63,7 +65,8 @@ function mountAgentPrompt() {
       }
     });
   });
-  slot.replaceChildren(h('div', { class: 'tablist', role: 'tablist', 'aria-label': 'Install method' }, tabs), me, agent);
+  document.querySelector('[data-tablist]').append(h('div', { class: 'tablist', role: 'tablist', 'aria-label': 'Install method' }, tabs));
+  select(0);
 }
 
 fillInstalls();

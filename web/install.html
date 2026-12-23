@@ -43,13 +43,19 @@
   </header>
 
   <main id="main" class="wrap" tabindex="-1">
-    <h1>Install the collector</h1>
+    <div class="install-head">
+      <h1>Install the collector</h1>
+      <div data-tablist></div>
+    </div>
     <ol class="steps">
       <li>
         <div><h2>Run one command</h2><p>Use it on every machine where you code with an agent.</p></div>
-        <div>
-          <div data-install></div>
-          <p class="fine">Read it first: <a href="/install.sh">shell script</a>, <a href="/install.ps1">PowerShell script</a>. Run <code>phtt preview</code> to see exactly what is sent.</p>
+        <div class="tabs" data-tabs>
+          <div data-tab="For me">
+            <div data-install></div>
+            <p class="fine">Read it first: <a href="/install.sh">shell script</a>, <a href="/install.ps1">PowerShell script</a>. Run <code>phtt preview</code> to see exactly what is sent.</p>
+          </div>
+          <div data-tab="For my agent" data-agent-prompt></div>
         </div>
       </li>
       <li>
@@ -64,11 +70,6 @@
         </div>
       </li>
     </ol>
-
-    <section class="agent-tabs" aria-labelledby="agents-h">
-      <h2 id="agents-h" class="sr-only">Install by hand or with an agent</h2>
-      <div data-agent-prompt></div>
-    </section>
   </main>
 
   <footer class="wrap foot">
