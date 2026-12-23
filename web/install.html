@@ -1,37 +1,33 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fbf7ec">
+  <meta name="theme-color" content="#000000">
   <title>Install the collector | Token Tracker for Purdue Hackers (Unofficial)</title>
   <meta name="description" content="Install the open source collector with one command. It reads token counts from Codex, Claude Code, OMP and Pi, and never sends prompts or replies.">
   <link rel="canonical" href="https://tokens.phack.sh/install">
   <link rel="icon" href="glider.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/PixelHackers.woff2" as="font" type="font/woff2" crossorigin>
-  <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="kit/kit.css">
+  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="install.css">
   <script type="module" src="install.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="top">
-    <div class="wrap bar">
-      <a class="brand" href="/">
-        <svg class="glider" viewBox="0 0 3 3" width="32" height="32" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
-        <span class="sr-only">Token Tracker for Purdue Hackers, unofficial</span>
-      </a>
-      <div class="bar-right">
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch theme"><svg class="i-moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 1h4v2H8v2H6zM4 5h2v6H4zM6 11h2v2h4v-2h2V9h2v4h-2v2H6zM12 7h2v2h-2z"/></svg><svg class="i-sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM4 4h8v8H4zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2z"/></svg></button>
-        <nav class="top-nav" aria-label="Main navigation">
-          <span class="nav-seg">
-            <a href="/">Leaderboard</a>
-            <a href="/install" aria-current="page">Install</a>
-          </span>
-          <a class="nav-ext" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M2 8 8 2M3.5 2H8v4.5"/></svg><span class="sr-only"> (separate site)</span></a>
-        </nav>
-        <a id="signin" class="btn small" href="/auth/login" hidden>Sign in with ID</a>
+    <div class="nav">
+      <div class="wrap">
+        <a class="home" href="/" aria-label="Token Tracker for Purdue Hackers, unofficial">
+          <svg viewBox="0 0 3 3" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
+          <span>Token Tracker</span>
+        </a>
+        <a class="to" href="/">Leaderboard</a>
+        <a class="to agy" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
+        <a class="to" href="/install" aria-current="page">Install</a>
+        <a id="signin" class="btn" href="/auth/login" hidden>Sign in<span class="with-id"> with ID</span></a>
         <details id="who" class="account" hidden>
           <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span></summary>
           <div class="account-menu">
@@ -45,34 +41,31 @@
   </header>
 
   <main id="main" class="wrap" tabindex="-1">
-    <section class="home-hero" aria-labelledby="title">
-      <h1 id="title">Install the<br>collector<span>.</span></h1>
-      <div class="home-hero-side">
-        <p class="lede">One command. Approve the device with ID.</p>
-      </div>
-    </section>
-
-    <section class="frame dark" aria-labelledby="install-h">
-      <div class="frame-bar"><h2 id="install-h">Run this</h2></div>
-      <div class="frame-body">
-        <div data-install></div>
-        <p class="fine"><a href="/install.sh">Shell script</a> · <a href="/install.ps1">PowerShell script</a> · <code>phtt preview</code> shows what is sent.</p>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="notes-h">
-      <div class="panel-head"><h2 id="notes-h">Good to know</h2></div>
-      <ul class="notes">
-        <li>Token counts only. No prompts, paths or secrets leave your machine.</li>
-        <li>Approve the device with ID in your browser. No password in the terminal.</li>
-        <li>Usage shows in your <a href="/me">dashboard</a>. Join the public board if you want.</li>
-      </ul>
-      <p class="fine">The installer also points the WakaTime editor plugin here. Coding time needs that plugin in your editor. Link GitHub and accept coding time in dashboard settings.</p>
-    </section>
+    <h1>Install the collector</h1>
+    <ol class="steps">
+      <li>
+        <div><h2>Run one command</h2><p>Use it on every machine where you code with an agent.</p></div>
+        <div>
+          <div data-install></div>
+          <p class="fine">Read it first: <a href="/install.sh">shell script</a>, <a href="/install.ps1">PowerShell script</a>. Run <code>phtt preview</code> to see exactly what is sent.</p>
+        </div>
+      </li>
+      <li>
+        <div><h2>Approve the device</h2></div>
+        <p>Your browser opens Purdue Hackers ID. Approve the device there. You never type a password in the terminal.</p>
+      </li>
+      <li>
+        <div><h2>Keep coding</h2></div>
+        <div>
+          <p>Token counts show up in your <a href="/me">dashboard</a> as you work. Prompts, replies, paths and secrets stay on your machine.</p>
+          <p>To appear on the leaderboard, link GitHub or count coding time, open <a href="/me#settings">Settings</a>. Coding time needs the WakaTime plugin in your editor.</p>
+        </div>
+      </li>
+    </ol>
   </main>
 
   <footer class="wrap foot">
-    <p class="fine"><a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>. Unofficial side project. Not a Purdue Hackers project and not affiliated with Purdue Hackers. <a href="https://github.com/jeffthepineapple/purdue-hackers-usage/blob/main/docs/api.md">API contract</a>.</p>
+    <p>Unofficial side project, not affiliated with or endorsed by Purdue Hackers. <a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>, <a href="https://github.com/jeffthepineapple/purdue-hackers-usage/blob/main/docs/api.md">API contract</a>. Using Antigravity? See the separate <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">Antigravity usage tracker</a>. Icons: <a href="https://pixeliconlibrary.com">HackerNoon Pixel Icon Library</a>, CC BY 4.0.</p>
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

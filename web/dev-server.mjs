@@ -107,7 +107,12 @@ const devices = [
 ];
 
 const user = { id: 'u_1', name: 'Ada Lovelace', handle: 'ada', public: true, picture: 'https://id.purduehackers.com/avatar/demo.svg' };
-const others = [['grace', 9.2e9], ['linus', 4.1e9], ['margaret', 1.3e9], ['ken', 6.2e8]];
+// [handle, base tokens over 30 days, model, how often they act (0 = never live)]
+const others = [
+  ['grace', 9.2e9, 'claude-opus-4-5', 3], ['linus', 4.1e9, 'gpt-5.5', 3], ['radia', 3.6e9, 'claude-sonnet-4-5', 2], ['margaret', 1.3e9, 'gpt-5.5', 2],
+  ['barbara', 9.8e8, 'gemini-2.5-pro', 1], ['ken', 6.2e8, 'kimi-k3', 1], ['hedy', 5.9e8, 'claude-opus-4-5', 2], ['dennis', 2.4e8, 'gpt-5-mini', 0],
+  ['annie', 9.1e7, 'claude-haiku-4-5', 1], ['alan', 3.3e7, 'gpt-5.5', 0],
+];
 
 /* ---------- scenario via cookie ---------- */
 
@@ -157,23 +162,52 @@ function hourRows(requests) {
 
 /* ---------- live board and linked activity ---------- */
 
+// One growing event log drives both the feed and the leaderboard, so repeat polls agree with each other.
 const minute = (ms) => Math.floor(ms / 60_000) * 60_000;
-const liveUsers = [['grace', 'claude-opus-4-5', 41_200_000, 2], ['linus', 'gpt-5.5', 9_800_000, 5], ['ada', 'claude-sonnet-4-5', 3_100_000, 1], ['ken', 'kimi-k3', 640_000, 11]];
+const WINDOW_MS = 900_000;
+const sim = new Map([...others.map(([handle, , model, rate]) => [handle, { handle, model, rate }]), ['ada', { handle: 'ada', model: 'claude-sonnet-4-5', rate: 2 }]]
+  .map(([k, p]) => [k, { ...p, tokens: 0, commits: 0, coding_s: 0 }]));
+const actors = [...sim.values()].flatMap((p) => Array(p.rate).fill(p));
+let events = [];
+function act(at) {
+  const p = actors[Math.floor(rand() * actors.length)];
+  const roll = rand();
+  if (roll < 0.72) {
+    const tokens = Math.round(rand() ** 3 * 2_400_000 + 4000);
+    p.tokens += tokens;
+    const same = events.find((e) => e.kind === 'tokens' && e.handle === p.handle && e.at_ms === minute(at));
+    if (same) same.tokens += tokens, same.requests++;
+    else events.push({ handle: p.handle, kind: 'tokens', at_ms: minute(at), model: p.model, tokens, requests: 1 });
+  } else if (roll < 0.95) {
+    const what = ['push', 'push', 'push', 'pr_opened', 'pr_merged', 'review', 'issue', 'comment', 'push', 'release'][Math.floor(rand() * 10)];
+    const delta = what === 'push' ? 1 + Math.floor(rand() * 5) : 1;
+    if (what === 'push') p.commits += delta;
+    events.push({ handle: p.handle, kind: 'github', what, at_ms: minute(at), delta });
+  } else {
+    const delta = 300 + Math.round(rand() * 1500);
+    p.coding_s += delta;
+    events.push({ handle: p.handle, kind: 'wakatime', at_ms: minute(at), delta });
+  }
+}
+for (let t = Date.now() - WINDOW_MS; t < Date.now(); t += 24_000) act(t);
+setInterval(() => { act(Date.now()); events = events.filter((e) => e.at_ms > Date.now() - WINDOW_MS); }, 4000);
 
 function liveBoard(signedIn) {
-  const now = Date.now();
-  const users = liveUsers
-    .filter(([h]) => h !== 'ada' || (signedIn && user.public))
-    .map(([handle, model, total, ago], i) => ({ handle, model, total, recent: Math.round(total * 0.2), last_ms: minute(now - ago * 60_000 - i * 1000) }));
-  const feed = [];
-  for (let i = 0; i < 14; i++) {
-    const u = users[i % users.length];
-    const at_ms = minute(now - (i * 70_000 + 30_000));
-    if (i % 5 === 4) feed.push({ handle: u.handle, kind: i % 2 ? 'github' : 'wakatime', what: ['push', 'pr_opened', 'pr_merged', 'review'][i % 4], at_ms, delta: i % 2 ? 2 : 2700 });
-    else feed.push({ handle: u.handle, kind: 'tokens', at_ms, model: u.model, tokens: Math.round(rand() * 90_000 + 2000) });
+  const seen = events.filter((e) => e.handle !== 'ada' || (signedIn && user.public)).map((e) => (e.handle === 'ada' ? { ...e, handle: user.handle } : e));
+  const users = new Map();
+  let requests = 0;
+  for (const e of seen) {
+    if (e.kind !== 'tokens') continue;
+    const u = users.get(e.handle) ?? { handle: e.handle, model: e.model, total: 0, recent: 0, last_ms: 0 };
+    u.recent += e.tokens;
+    u.last_ms = Math.max(u.last_ms, e.at_ms);
+    requests += e.requests;
+    users.set(e.handle, u);
   }
-  const tokens = users.reduce((s, u) => s + u.recent, 0);
-  return { window_ms: 900_000, active_users: users.length, active_devices: users.length + 2, tokens, tokens_per_minute: Math.round(tokens / 15), requests: 312, users, feed };
+  for (const u of users.values()) u.total = Math.round((others.find(([h]) => h === u.handle)?.[1] ?? 2.4e9) * 2.5 + u.recent);
+  const tokens = [...users.values()].reduce((s, u) => s + u.recent, 0);
+  return { now_ms: Date.now(), feed_from_ms: Date.now() - WINDOW_MS, window_minutes: 15, active_users: users.size, active_devices: users.size + 2, tokens, tokens_per_minute: Math.round(tokens / 15), requests,
+    users: [...users.values()].sort((a, b) => b.recent - a.recent), feed: seen.sort((a, b) => b.at_ms - a.at_ms).map(({ requests: _, ...e }) => e) };
 }
 
 function activityDays(kind) {
@@ -187,6 +221,7 @@ function activityDays(kind) {
   return days;
 }
 
+let upload = null; // { id, type, bytes }
 const links = { github: null, wakatime: null };
 let codingEnabled = false;
 const linkDays = {};
@@ -271,8 +306,14 @@ async function handle(req, res) {
   if (path === '/api/leaderboard') {
     const mult = { '7d': 0.15, '30d': 1, all: 2.5 }[url.searchParams.get('range')] ?? 1;
     const by = { coding: 'coding_s', commits: 'commits' }[url.searchParams.get('by')] ?? 'total';
-    const rows = others.map(([handle, total], i) => ({ handle, total: total * mult, input: total * mult * 0.05, output: total * mult * 0.02, cache_read: total * mult * 0.9, cache_write: total * mult * 0.03, coding_s: Math.round(((i * 7919) % 40 + 3) * 3600 * mult), commits: Math.round(((i * 31) % 90 + 2) * mult) }));
-    if (user.public && user.handle && signedIn) rows.push({ handle: user.handle, total: 2.4e9 * mult, input: 1.2e8, output: 4e7, cache_read: 2.1e9, cache_write: 1e8, coding_s: 90000 * mult, commits: 40 * mult });
+    const row = (handle, base, i, live) => {
+      const total = Math.round(base * mult) + live.tokens;
+      const [output, input, cache_write] = [0.012 + (i % 4) * 0.004, 0.03 + (i % 3) * 0.02, 0.03 + (i % 5) * 0.01].map((share) => Math.round(total * share));
+      return { handle, total, input, output, cache_write, cache_read: total - input - output - cache_write,
+        coding_s: Math.round(((i * 7919) % 40 + 3) * 3600 * mult) + live.coding_s, commits: Math.round(((i * 31) % 90 + 2) * mult) + live.commits };
+    };
+    const rows = others.map(([handle, base], i) => row(handle, base, i, sim.get(handle)));
+    if (user.public && user.handle && signedIn) rows.push({ ...row(user.handle, 2.4e9, 5, sim.get('ada')), picture: upload?.url ?? null });
     return json(res, 200, { range: url.searchParams.get('range') ?? '30d', by: url.searchParams.get('by') ?? 'tokens', entries: rows.filter((r) => r[by] > 0).sort((a, b) => b[by] - a[by]) });
   }
 
@@ -291,10 +332,16 @@ async function handle(req, res) {
     return json(res, 200, { github: sum('github'), wakatime: sum('wakatime') });
   }
 
+  if (path.startsWith('/api/public/picture/')) {
+    if (!upload || path !== upload.url) return json(res, 404, { error: 'not found' });
+    res.writeHead(200, { 'content-type': upload.type, 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=31536000, immutable' });
+    return res.end(upload.bytes);
+  }
+
   if (path.startsWith('/api/')) {
     if (!signedIn) return json(res, 401, { error: 'not signed in' });
     if (path === '/api/me') {
-      if (req.method === 'GET') return json(res, 200, { user: { ...user, github: links.github } });
+      if (req.method === 'GET') return json(res, 200, { user: { ...user, picture: upload?.url ?? user.picture, github: links.github } });
       if (req.method === 'DELETE') return json(res, 204, undefined, { 'set-cookie': 'phtt_dev=signed-out; Path=/' });
       if (req.method === 'PATCH') {
         const body = await readBody(req);
@@ -309,8 +356,20 @@ async function handle(req, res) {
           else if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(body.github)) return json(res, 400, { error: 'invalid GitHub username' });
           else links.github = body.github;
         }
-        return json(res, 200, { user: { ...user, github: links.github } });
+        return json(res, 200, { user: { ...user, picture: upload?.url ?? user.picture, github: links.github } });
       }
+    }
+    if (path === '/api/me/picture') {
+      if (req.method === 'PUT') {
+        const parts = [];
+        for await (const c of req) parts.push(c);
+        const bytes = Buffer.concat(parts);
+        const type = bytes.subarray(1, 4).equals(Buffer.from('PNG')) ? 'image/png' : bytes[0] === 0xff ? 'image/jpeg' : bytes.subarray(8, 12).equals(Buffer.from('WEBP')) ? 'image/webp' : null;
+        if (!type) return json(res, 400, { error: 'picture must be a PNG, JPEG or WebP image' });
+        if (bytes.length > 256 * 1024) return json(res, 413, { error: 'picture must be 256 KB or smaller' });
+        upload = { url: `/api/public/picture/${Date.now()}`, type, bytes };
+      } else upload = null;
+      return json(res, 200, { user: { ...user, picture: upload?.url ?? user.picture, github: links.github } });
     }
     if (path === '/api/coding' && req.method === 'PATCH') {
       codingEnabled = !!(await readBody(req)).enabled;
@@ -347,6 +406,23 @@ async function handle(req, res) {
       return;
     }
     return json(res, 404, { error: 'not found' });
+  }
+
+  // Prototype pages live outside web/ because everything in web/ is compiled into the server binary.
+  const variant = /^\/variants(?:\/(.*))?$/.exec(path);
+  if (variant) {
+    if (variant[1] === undefined) return res.writeHead(302, { location: '/variants/' }).end();
+    const rel = normalize(variant[1] || 'index.html');
+    if (rel.includes('..')) return json(res, 404, { error: 'not found' });
+    const file = extname(rel) ? rel : `${rel}.html`;
+    try {
+      const data = await readFile(join(ROOT, '..', 'variants', file));
+      const html = extname(file) === '.html';
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': CSP, 'cache-control': 'no-store' });
+      return res.end(html ? data.toString('utf8').replace('<body>', '<body>\n  <p class="sample">Sample data from the mock server. <a href="/variants/">All variants</a></p>') : data);
+    } catch {
+      return json(res, 404, { error: 'not found' });
+    }
   }
 
   if (path === '/install.sh' || path === '/install.ps1') {

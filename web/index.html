@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fbf7ec">
+  <meta name="theme-color" content="#000000">
   <title>Token Tracker for Purdue Hackers (Unofficial)</title>
   <meta name="description" content="Unofficial token usage tracker for Purdue Hackers members. Not affiliated with Purdue Hackers. Live token usage across Codex, Claude Code, OMP and Pi. Sign in with ID.">
   <link rel="canonical" href="https://tokens.phack.sh/">
@@ -18,29 +18,25 @@
   <meta name="twitter:image" content="https://tokens.phack.sh/share.jpg">
   <link rel="icon" href="glider.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/PixelHackers.woff2" as="font" type="font/woff2" crossorigin>
-  <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="kit/kit.css">
+  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="home.css">
   <script type="module" src="home.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="top">
-    <div class="wrap bar">
-      <a class="brand" href="/">
-        <svg class="glider" viewBox="0 0 3 3" width="32" height="32" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
-        <span class="sr-only">Token Tracker for Purdue Hackers, unofficial</span>
-      </a>
-      <div class="bar-right">
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch theme"><svg class="i-moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 1h4v2H8v2H6zM4 5h2v6H4zM6 11h2v2h4v-2h2V9h2v4h-2v2H6zM12 7h2v2h-2z"/></svg><svg class="i-sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM4 4h8v8H4zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2z"/></svg></button>
-        <nav class="top-nav" aria-label="Main navigation">
-          <span class="nav-seg">
-            <a href="/" aria-current="page">Leaderboard</a>
-            <a href="/install">Install</a>
-          </span>
-          <a class="nav-ext" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M2 8 8 2M3.5 2H8v4.5"/></svg><span class="sr-only"> (separate site)</span></a>
-        </nav>
-        <a id="signin" class="btn small" href="/auth/login" hidden>Sign in with ID</a>
+    <div class="nav">
+      <div class="wrap">
+        <a class="home" href="/" aria-label="Token Tracker for Purdue Hackers, unofficial">
+          <svg viewBox="0 0 3 3" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
+          <span>Token Tracker</span>
+        </a>
+        <a class="to" href="/" aria-current="page">Leaderboard</a>
+        <a class="to agy" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
+        <a class="to" href="/install">Install</a>
+        <a id="signin" class="btn" href="/auth/login" hidden>Sign in<span class="with-id"> with ID</span></a>
         <details id="who" class="account" hidden>
           <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span></summary>
           <div class="account-menu">
@@ -54,72 +50,17 @@
   </header>
 
   <main id="main" class="wrap" tabindex="-1">
-    <section class="home-hero" aria-labelledby="title">
-      <h1 id="title">Token leaderboard<span>.</span></h1>
-      <div class="home-hero-side">
-        <p class="hero-actions">
-          <a id="cta" class="btn primary arrow" href="/auth/login">Sign in with ID<span aria-hidden="true">→</span></a>
-          <a class="btn" href="/install">Install</a>
-        </p>
-      </div>
-    </section>
-
-    <div id="stats-slot" class="home-stats"></div>
-
-    <div id="board-slot"></div>
-
-    <div id="live-slot"></div>
-
-    <details id="more" class="more">
-    <summary>Token stats</summary>
-
-    <section class="panel" aria-labelledby="heat-h">
-      <div class="panel-head">
-        <div>
-          <h2 id="heat-h">Updoots</h2>
-          <p class="fine" id="heat-note"></p>
-        </div>
-        <div id="heat-series" class="seg-group" role="group" aria-label="Activity source">
-          <button type="button" data-series="github" aria-pressed="true">Commits</button>
-          <button type="button" data-series="wakatime" aria-pressed="false">Coding time</button>
-          <button type="button" data-series="tokens" aria-pressed="false">Tokens</button>
-        </div>
-      </div>
-      <div class="heat-scroll" tabindex="0" role="region" aria-label="Activity calendar"><div id="heat"></div></div>
-      <div class="heat-foot">
-        <p id="heat-readout" class="readout" aria-live="off">Hover a day.</p>
-        <p class="heat-legend" aria-hidden="true">Less <span class="cell" data-level="0"></span><span class="cell" data-level="1"></span><span class="cell" data-level="2"></span><span class="cell" data-level="3"></span><span class="cell" data-level="4"></span> More</p>
-      </div>
-      <p class="fine" id="heat-help"></p>
-    </section>
-
-    <section class="panel" aria-labelledby="chart-h">
-      <div class="panel-head">
-        <h2 id="chart-h">Everyone, per day <span class="tag">UTC</span></h2>
-        <label class="check"><input type="checkbox" id="show-cache" checked> Include cache tokens</label>
-      </div>
-      <ul class="legend" aria-label="Chart legend">
-        <li><span class="sw s-input"></span>Input</li>
-        <li><span class="sw s-output"></span>Output</li>
-        <li data-cache><span class="sw s-cache_read"></span>Cache read</li>
-        <li data-cache><span class="sw s-cache_write"></span>Cache write</li>
-      </ul>
-      <p id="readout" class="readout" aria-hidden="true">Hover a bar for that day.</p>
-      <div id="chart" class="chart"></div>
-      <p class="fine" id="chart-note"></p>
-    </section>
-
-    <section class="panel" aria-labelledby="model-h">
-      <div class="panel-head"><h2 id="model-h">Top models, last 30 days</h2></div>
-      <ul id="by-model" class="bars"></ul>
-      <p class="fine">Anonymous totals across every collector, including members who have not joined the leaderboard.</p>
-    </section>
-    </details>
+    <div class="head">
+      <h1>Token leaderboard</h1>
+      <div class="side" id="controls"></div>
+    </div>
+    <div id="latest-slot"></div>
+    <div class="cols" id="cols"></div>
+    <div id="stats-slot"></div>
   </main>
 
   <footer class="wrap foot">
-    <p class="fine"><a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>. Unofficial side project for Purdue Hackers members. Not a Purdue Hackers project and not affiliated with or endorsed by Purdue Hackers. <a href="https://github.com/jeffthepineapple/purdue-hackers-usage/blob/main/docs/api.md">API contract</a>.</p>
-    <p class="fine">Using Antigravity? See the separate <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">Antigravity usage tracker<span class="sr-only"> (opens a separate site)</span></a>.</p>
+    <p>Opted-in members only. Counts are self-reported. Unofficial side project, not affiliated with or endorsed by Purdue Hackers. <a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>, <a href="https://github.com/jeffthepineapple/purdue-hackers-usage/blob/main/docs/api.md">API contract</a>. Using Antigravity? See the separate <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">Antigravity usage tracker</a>. Icons: <a href="https://pixeliconlibrary.com">HackerNoon Pixel Icon Library</a>, CC BY 4.0.</p>
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
