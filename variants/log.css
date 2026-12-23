@@ -1,0 +1,41 @@
+.v-log main { padding-top: clamp(28px, 4vw, 48px); }
+.tally { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 28px; }
+.tally div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; padding: 12px 16px; background: var(--c); color: var(--ink, #000); }
+.tally dd { font-size: 36px; font-weight: 700; line-height: 1; } .tally dt { order: 2; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: clamp(32px, 5vw, 72px); margin-top: 40px; align-items: start; }
+.cols > * { min-width: 0; }
+.bar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 12px; }
+.minute { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
+.minute > time { padding-top: 14px; font-size: 15px; }
+/* the rail is the branch, each node a change on it */
+.items { position: relative; padding-bottom: 10px; }
+.items::before { content: ''; position: absolute; left: 15px; top: 0; bottom: 0; width: 2px; background: var(--fg); }
+.change, .usage { position: relative; }
+.change summary { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 14px; align-items: center; gap: 14px; min-height: 48px; padding-right: 8px; }
+@media (hover: hover) { .change summary:hover .line { text-decoration: underline 1px; text-underline-offset: 4px; } }
+.node { display: grid; place-items: center; width: 32px; height: 32px; background: var(--c); color: var(--ink, #000); }
+.node[data-c='outline'] { background: var(--bg); box-shadow: inset 0 0 0 2px var(--fg); }
+.line { font-size: 18px; line-height: 1.25; }
+.change .n { font-size: 14px; white-space: nowrap; }
+.usage { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; align-items: start; padding-block: 8px; }
+.node.small { width: 10px; height: 10px; margin: 6px 11px; background: var(--fg); }
+.usage p { font: 15px/1.4 var(--mono); }
+.change .x { margin-left: 46px; padding: 12px 0 24px; }
+aside { position: sticky; top: 16px; }
+aside .controls { display: grid; } aside .toggle { width: 100%; } aside .toggle button { padding: 0 6px; }
+.standings { margin-top: 16px; border-top: 1px solid var(--fg); }
+.member { border-bottom: 1px solid var(--rule); background: var(--bg); }
+.member summary { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 14px; align-items: center; gap: 4px 10px; padding: 10px 0; }
+.member strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; } .member .v { font-size: 19px; font-weight: 700; }
+.member .status { grid-column: 2 / 4; display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+.share { grid-column: 2 / 4; height: 4px; background: var(--primary); transform: scaleX(var(--w)); transform-origin: left; transition: transform 300ms var(--ease); }
+.member .x { padding: 12px 0 24px 32px; }
+.quiet { padding: 24px 0; }
+@media (min-width: 981px) { aside { max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-width: thin; } }
+@media (max-width: 980px) { .cols { grid-template-columns: minmax(0, 1fr); } aside { position: static; } }
+@media (max-width: 620px) {
+  .tally { grid-template-columns: 1fr 1fr; }
+  .minute { grid-template-columns: minmax(0, 1fr); } .minute > time { padding: 8px 0; }
+  .change .n { display: none; } .change summary { grid-template-columns: 32px minmax(0, 1fr) 14px; } .change .x { margin-left: 0; padding: 12px; background: var(--bg); position: relative; }
+}
+@media (prefers-reduced-motion: reduce) { .share { transition: none; } }
