@@ -1,36 +1,32 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fbf7ec">
+  <meta name="theme-color" content="#000000">
   <meta name="robots" content="noindex">
   <title>Your dashboard | Token Tracker for Purdue Hackers (Unofficial)</title>
   <link rel="icon" href="glider.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/PixelHackers.woff2" as="font" type="font/woff2" crossorigin>
-  <script src="theme.js"></script>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="kit/kit.css">
+  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="me.css">
   <script type="module" src="me.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="top">
-    <div class="wrap bar">
-      <a class="brand" href="/">
-        <svg class="glider" viewBox="0 0 3 3" width="32" height="32" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
-        <span class="sr-only">Token Tracker for Purdue Hackers, unofficial</span>
-      </a>
-      <div class="bar-right">
-        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch theme"><svg class="i-moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 1h4v2H8v2H6zM4 5h2v6H4zM6 11h2v2h4v-2h2V9h2v4h-2v2H6zM12 7h2v2h-2z"/></svg><svg class="i-sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM4 4h8v8H4zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2z"/></svg></button>
-        <nav class="top-nav" aria-label="Main navigation">
-          <span class="nav-seg">
-            <a href="/">Leaderboard</a>
-            <a href="/install">Install</a>
-          </span>
-          <a class="nav-ext" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M2 8 8 2M3.5 2H8v4.5"/></svg><span class="sr-only"> (separate site)</span></a>
-        </nav>
-        <a id="signin" class="btn small" href="/auth/login" hidden>Sign in with ID</a>
+    <div class="nav">
+      <div class="wrap">
+        <a class="home" href="/" aria-label="Token Tracker for Purdue Hackers, unofficial">
+          <svg viewBox="0 0 3 3" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
+          <span>Token Tracker</span>
+        </a>
+        <a class="to" href="/">Leaderboard</a>
+        <a class="to agy" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
+        <a class="to" href="/install">Install</a>
+        <a id="signin" class="btn" href="/auth/login" hidden>Sign in<span class="with-id"> with ID</span></a>
         <details id="who" class="account" hidden>
           <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span></summary>
           <div class="account-menu">
@@ -44,109 +40,46 @@
   </header>
 
   <main id="main" class="wrap" tabindex="-1">
-    <p id="boot" class="muted">Loading…</p>
+    <p id="boot">Loading your dashboard</p>
     <p id="boot-error" class="error" role="alert" hidden></p>
 
-    <section id="signed-out" class="panel" aria-labelledby="so-title" hidden>
+    <section id="signed-out" aria-labelledby="so-title" hidden>
       <h1 id="so-title">Your dashboard</h1>
-      <p class="lede">Sign in with Purdue Hackers ID to see your own usage, devices and settings.</p>
-      <p><a class="btn primary arrow" href="/auth/login">Sign in with ID<span aria-hidden="true">→</span></a></p>
+      <p>Sign in with Purdue Hackers ID to see your own usage, devices and settings.</p>
+      <p><a class="btn primary" href="/auth/login">Sign in with ID</a></p>
     </section>
 
-    <div id="dash" hidden>
-      <div class="toolbar">
-        <h1>Your dashboard</h1>
-        <p id="live" class="live" role="status" data-state="connecting" hidden><span class="dot" aria-hidden="true"></span><span id="live-text">Connecting</span></p>
+    <div id="dash" class="dash" hidden>
+      <div class="rail">
+        <div class="id">
+          <span id="p-avatar" class="avatar" aria-hidden="true"></span>
+          <div><h1 id="p-name"></h1><p id="p-line"></p></div>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Dashboard sections">
+          <button class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" type="button">Overview</button>
+          <button class="tab" role="tab" id="tab-stats" aria-controls="panel-stats" aria-selected="false" tabindex="-1" type="button">Stats</button>
+          <button class="tab" role="tab" id="tab-devices" aria-controls="panel-devices" aria-selected="false" tabindex="-1" type="button">Devices</button>
+          <button class="tab" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" type="button">Settings</button>
+        </div>
+        <p id="live" class="state" role="status" data-state="connecting" hidden><span id="live-text">Connecting</span></p>
       </div>
 
-      <div class="tabs" role="tablist" aria-label="Dashboard sections">
-        <button class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" type="button">Overview</button>
-        <button class="tab" role="tab" id="tab-stats" aria-controls="panel-stats" aria-selected="false" tabindex="-1" type="button">My stats</button>
-        <button class="tab" role="tab" id="tab-devices" aria-controls="panel-devices" aria-selected="false" tabindex="-1" type="button">Devices</button>
-        <button class="tab" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1" type="button">Settings</button>
-      </div>
-
+      <div class="content">
       <div id="panel-overview" class="tab-panel" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
         <div id="notice" class="notice" hidden>
           <p id="notice-text"></p>
           <div data-install hidden></div>
         </div>
-        <dl id="glance" class="live-stats" aria-label="Your numbers at a glance">
-          <div class="stat" data-key="rank"><dt>Rank, 30 days</dt><dd><span class="v">—</span><span class="sub"></span></dd></div>
-          <div class="stat" data-key="week"><dt>Tokens, 7 days</dt><dd><span class="v">—</span><span class="sub"></span></dd></div>
-          <div class="stat" data-key="today"><dt>Tokens today</dt><dd><span class="v">—</span><span class="sub"></span></dd></div>
-          <div class="stat" data-key="streak"><dt>Current streak</dt><dd><span class="v">—</span><span class="sub"></span></dd></div>
+        <div id="you-slot"></div>
+        <dl id="glance" class="figures" aria-label="Your numbers at a glance">
+          <div data-key="today"><dt>Today</dt><dd><span class="v">-</span><span class="sub"></span></dd></div>
+          <div data-key="week"><dt>Last 7 days</dt><dd><span class="v">-</span><span class="sub"></span></dd></div>
+          <div data-key="streak"><dt>Streak</dt><dd><span class="v">-</span><span class="sub"></span></dd></div>
         </dl>
-        <div id="live-slot"></div>
-        <div id="board-slot"></div>
-      </div>
-
-      <div id="panel-stats" class="tab-panel" role="tabpanel" aria-labelledby="tab-stats" tabindex="0" hidden>
-        <div class="toolbar">
-          <h2 id="stats-h">Usage</h2>
-          <div id="ranges" class="seg-group" role="group" aria-label="Time range">
-            <button type="button" data-range="24h" aria-pressed="false">24h</button>
-            <button type="button" data-range="7d" aria-pressed="true">7d</button>
-            <button type="button" data-range="30d" aria-pressed="false">30d</button>
-            <button type="button" data-range="all" aria-pressed="false">All</button>
-          </div>
-        </div>
-        <p id="stats-error" class="error" role="alert" hidden></p>
-
-        <section aria-label="Totals">
-          <dl id="totals" class="totals" aria-busy="false">
-            <div class="stat" data-key="total"><dt>Total tokens</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-            <div class="stat" data-key="input"><dt>Input</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-            <div class="stat" data-key="output"><dt>Output</dt><dd><span class="v"></span><span class="x sr-only"></span><span class="sub"></span></dd></div>
-            <div class="stat" data-key="cache_read"><dt>Cache read</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-            <div class="stat" data-key="cache_write"><dt>Cache write</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-            <div class="stat" data-key="requests"><dt>Requests</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
-          </dl>
-        </section>
-
-        <section class="panel" aria-labelledby="insights-h">
-          <div class="panel-head"><h2 id="insights-h">Insights</h2></div>
-          <dl id="insights" class="insights">
-            <div><dt>Cache hit ratio</dt><dd id="in-cache">—</dd><dd class="fine" id="in-cache-sub"></dd></div>
-            <div><dt>Week over week</dt><dd id="in-week">—</dd><dd class="fine" id="in-week-sub"></dd></div>
-            <div><dt>Longest streak</dt><dd id="in-streak">—</dd><dd class="fine" id="in-streak-sub"></dd></div>
-            <div><dt>Estimated API cost</dt><dd id="in-cost">—</dd><dd class="fine" id="in-cost-sub"></dd></div>
-          </dl>
-        </section>
-
-        <section class="panel" aria-labelledby="chart-h">
-          <div class="panel-head">
-            <h2 id="chart-h">Tokens per day <span class="tag">UTC</span></h2>
-            <label class="check"><input type="checkbox" id="show-cache" checked> Include cache tokens</label>
-          </div>
-          <ul class="legend" aria-label="Chart legend">
-            <li><span class="sw s-input"></span>Input</li>
-            <li><span class="sw s-output"></span>Output</li>
-            <li data-cache><span class="sw s-cache_read"></span>Cache read</li>
-            <li data-cache><span class="sw s-cache_write"></span>Cache write</li>
-          </ul>
-          <p id="readout" class="readout" aria-hidden="true">Hover a bar for that day.</p>
-          <div id="chart" class="chart"></div>
-          <details class="data-table">
-            <summary>View chart data as a table</summary>
-            <div class="scroll" tabindex="0" role="region" aria-label="Daily usage table">
-              <table>
-                <thead><tr><th scope="col">Day (UTC)</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th><th scope="col" class="num">Cache read</th><th scope="col" class="num">Cache write</th><th scope="col" class="num">Requests</th></tr></thead>
-                <tbody id="day-rows"></tbody>
-              </table>
-            </div>
-          </details>
-        </section>
-
-        <section class="panel" aria-labelledby="hours-h">
-          <div class="panel-head"><h2 id="hours-h">Busiest hours <span class="tag">Local time</span></h2><p id="hours-note" class="fine"></p></div>
-          <div id="hours" class="hours" role="img" aria-label="Requests by hour of day"></div>
-        </section>
-
         <section class="panel" aria-labelledby="heat-h">
           <div class="panel-head">
-            <div><h2 id="heat-h">Your year</h2><p class="fine" id="heat-note"></p></div>
-            <div id="heat-series" class="seg-group" role="group" aria-label="Activity source">
+            <h2 id="heat-h">Your year</h2>
+            <div id="heat-series" class="toggle seg" role="group" aria-label="Activity source">
               <button type="button" data-series="tokens" aria-pressed="true">Tokens</button>
               <button type="button" data-series="github" aria-pressed="false">Commits</button>
               <button type="button" data-series="wakatime" aria-pressed="false">Coding time</button>
@@ -157,25 +90,84 @@
             <p id="heat-readout" class="readout">Hover a day.</p>
             <p class="heat-legend" aria-hidden="true">Less <span class="cell" data-level="0"></span><span class="cell" data-level="1"></span><span class="cell" data-level="2"></span><span class="cell" data-level="3"></span><span class="cell" data-level="4"></span> More</p>
           </div>
+          <p class="fine" id="heat-note" hidden></p>
           <p id="heat-help" class="fine"></p>
         </section>
 
-        <div class="grid2">
-          <section class="panel" aria-labelledby="agent-h">
-            <div class="panel-head"><h2 id="agent-h">By agent</h2></div>
-            <ul id="by-agent" class="bars"></ul>
-          </section>
-          <section class="panel" aria-labelledby="host-h">
-            <div class="panel-head"><h2 id="host-h">By host app</h2></div>
-            <ul id="by-host" class="bars"></ul>
-          </section>
-        </div>
+        <div id="recent-slot"></div>
+      </div>
 
-        <section class="panel" aria-labelledby="model-h">
+      <div id="panel-stats" class="tab-panel" role="tabpanel" aria-labelledby="tab-stats" tabindex="0" hidden>
+        <p id="stats-error" class="error" role="alert" hidden></p>
+        <section id="totals" aria-labelledby="stats-h" aria-busy="false">
           <div class="panel-head">
-            <h2 id="model-h">By model</h2>
-            <p id="cost-sum" class="cost-sum"></p>
+            <h2 id="stats-h">Tokens used</h2>
+            <div id="ranges" class="toggle seg" role="group" aria-label="Time range">
+              <button type="button" data-range="24h" aria-pressed="false">24 hours</button>
+              <button type="button" data-range="7d" aria-pressed="true">7 days</button>
+              <button type="button" data-range="30d" aria-pressed="false">30 days</button>
+              <button type="button" data-range="all" aria-pressed="false">All</button>
+            </div>
           </div>
+          <p class="total" data-key="total"><span class="v"></span><span class="x sr-only"></span></p>
+          <p class="total-sub" data-key="requests"><span class="v"></span><span class="x sr-only"></span> requests</p>
+          <div id="split" class="split" aria-hidden="true"><i class="k-input"></i><i class="k-output"></i><i class="k-cache_read"></i><i class="k-cache_write"></i></div>
+          <dl class="parts">
+            <div data-key="input"><dt><i class="k-input" aria-hidden="true"></i>Input</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
+            <div data-key="output"><dt><i class="k-output" aria-hidden="true"></i>Output</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
+            <div data-key="cache_read"><dt><i class="k-cache_read" aria-hidden="true"></i>Cache read</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
+            <div data-key="cache_write"><dt><i class="k-cache_write" aria-hidden="true"></i>Cache write</dt><dd><span class="v"></span><span class="x sr-only"></span></dd></div>
+          </dl>
+        </section>
+
+        <dl id="insights" class="figures">
+          <div><dt>Served from cache</dt><dd id="in-cache" class="v">-</dd></div>
+          <div><dt>Week over week</dt><dd id="in-week" class="v">-</dd><dd class="sub" id="in-week-sub"></dd></div>
+          <div><dt>Estimated API cost</dt><dd id="in-cost" class="v">-</dd><dd class="sub" id="in-cost-sub"></dd></div>
+        </dl>
+
+        <section class="panel" aria-labelledby="chart-h">
+          <div class="panel-head">
+            <h2 id="chart-h">Per day</h2>
+            <label class="check"><input type="checkbox" id="show-cache" checked> Include cache tokens</label>
+          </div>
+          <p id="readout" class="readout" aria-hidden="true">Days are UTC. Hover a bar for its numbers.</p>
+          <div id="chart" class="chart"></div>
+          <details class="data-table fold">
+            <summary>Show as a table</summary>
+            <div class="scroll" tabindex="0" role="region" aria-label="Daily usage table">
+              <table>
+                <thead><tr><th scope="col">Day (UTC)</th><th scope="col" class="num">Input</th><th scope="col" class="num">Output</th><th scope="col" class="num">Cache read</th><th scope="col" class="num">Cache write</th><th scope="col" class="num">Requests</th></tr></thead>
+                <tbody id="day-rows"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+
+        <section class="panel" aria-labelledby="hours-h">
+          <div class="panel-head"><h2 id="hours-h">Busiest hours</h2><p id="hours-note" class="fine"></p></div>
+          <div id="hours" class="hours" role="img" aria-label="Requests by hour of day"></div>
+        </section>
+
+        <div class="break">
+          <section class="panel" aria-labelledby="model-h">
+            <div class="panel-head"><h2 id="model-h">Models</h2></div>
+            <ul id="model-bars" class="bars"></ul>
+          </section>
+          <div class="stack">
+            <section class="panel" aria-labelledby="agent-h">
+              <div class="panel-head"><h2 id="agent-h">Agents</h2></div>
+              <ul id="by-agent" class="bars"></ul>
+            </section>
+            <section class="panel" aria-labelledby="host-h">
+              <div class="panel-head"><h2 id="host-h">Host apps</h2></div>
+              <ul id="by-host" class="bars"></ul>
+            </section>
+          </div>
+        </div>
+        <details class="fold">
+          <summary>Every model with costs</summary>
+          <p id="cost-sum" class="fine"></p>
           <div class="scroll" tabindex="0" role="region" aria-label="Usage by model table">
             <table>
               <thead><tr>
@@ -183,79 +175,89 @@
                 <th scope="col" class="num">Input</th><th scope="col" class="num">Output</th>
                 <th scope="col" class="num">Cache read</th><th scope="col" class="num">Cache write</th>
                 <th scope="col" class="num">Requests</th>
-                <th scope="col" class="num">API cost <span class="tag">estimate</span></th>
+                <th scope="col" class="num">API cost, estimated</th>
               </tr></thead>
               <tbody id="model-rows"></tbody>
             </table>
           </div>
           <p><button id="model-more" class="btn small" type="button" hidden></button></p>
           <p class="fine">Estimates apply public list prices per million tokens to your counts. They are not a bill and ignore plans, discounts and subscriptions. Models without a known price show unknown.</p>
-        </section>
+        </details>
       </div>
 
       <div id="panel-devices" class="tab-panel" role="tabpanel" aria-labelledby="tab-devices" tabindex="0" hidden>
         <section class="panel" id="devices-panel" aria-labelledby="devices-h">
-          <div class="panel-head"><h2 id="devices-h" tabindex="-1">Devices</h2></div>
+          <div class="panel-head"><h2 id="devices-h" tabindex="-1">Devices</h2><a id="add-device" class="btn" href="/install">Add a device</a></div>
           <p id="devices-error" class="error" role="alert" hidden></p>
           <ul id="devices" class="devices"></ul>
           <div id="devices-empty" hidden>
-            <p>No devices yet. Run the installer on a machine where you use a coding agent.</p>
+            <p>Run this on a machine where you use a coding agent.</p>
             <div data-install></div>
           </div>
         </section>
       </div>
 
       <div id="panel-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
-        <section class="panel" aria-labelledby="settings-h">
-          <div class="panel-head"><h2 id="settings-h">Settings</h2><button id="setup-reopen" class="btn small" type="button">Take the tour</button></div>
-          <div class="settings linked" id="github-block">
-            <h3 id="github-h">GitHub</h3>
-            <div id="github-linked" hidden>
-              <p class="linked-name"><a id="github-name" href="#" target="_blank" rel="noopener"></a></p>
-              <p id="github-status" class="fine"></p>
-              <p><button id="unlink-github" class="btn small" type="button">Remove GitHub</button></p>
+        <form id="settings" class="set" novalidate>
+          <h2>Profile</h2>
+          <div class="pic">
+            <span id="pic-preview" class="avatar" aria-hidden="true"></span>
+            <div class="pic-actions">
+              <label class="btn pic-pick"><input id="pic-file" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"><span id="pic-label">Upload picture</span></label>
+              <button id="pic-remove" class="btn" type="button" hidden>Remove</button>
             </div>
-            <form id="github-form" novalidate hidden>
-              <label for="set-github">GitHub username</label>
-              <div class="row">
-                <input id="set-github" name="github" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="39" aria-describedby="github-help">
-                <button class="btn primary" type="submit">Link GitHub</button>
-              </div>
-            </form>
-            <p id="github-help" class="fine"></p>
-            <p id="github-msg" class="error" role="alert" hidden></p>
+            <p id="pic-msg" class="error" role="alert" hidden></p>
           </div>
-          <form id="settings" class="settings" novalidate>
-            <label class="check"><input type="checkbox" id="set-public"> Show me on the public leaderboard and live board</label>
-            <div class="field">
-              <label for="set-handle">Public handle</label>
+          <label class="switch"><span>Show me on the leaderboard<small>Your handle, picture, totals and recent activity become public.</small></span><input type="checkbox" role="switch" id="set-public"></label>
+          <div class="field">
+            <label for="set-handle">Handle</label>
+            <div class="row">
               <input id="set-handle" name="handle" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" minlength="2" maxlength="32" aria-describedby="handle-help">
-              <p id="handle-help" class="fine">2 to 32 characters: lowercase letters, digits, hyphen, underscore. Only your handle and totals are shown.</p>
+              <button id="settings-save" class="btn primary" type="submit">Save</button>
             </div>
+            <p id="handle-help" class="fine">Lowercase letters, digits, hyphen or underscore.</p>
+          </div>
+          <p id="settings-msg" class="error" role="alert" hidden></p>
+        </form>
 
-            <p id="settings-msg" class="error" role="alert" hidden></p>
-            <p><button class="btn primary" type="submit">Save settings</button></p>
+        <section class="set" id="github-block" aria-labelledby="github-h">
+          <h2 id="github-h">GitHub</h2>
+          <div id="github-linked" class="linked" hidden>
+            <div><a id="github-name" href="#" target="_blank" rel="noopener"></a><p id="github-status" class="fine"></p></div>
+            <button id="unlink-github" class="btn" type="button" aria-label="Remove GitHub">Remove</button>
+          </div>
+          <form id="github-form" class="field" novalidate hidden>
+            <label for="set-github">Username</label>
+            <div class="row">
+              <input id="set-github" name="github" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="39" aria-describedby="github-help">
+              <button class="btn primary" type="submit">Link</button>
+            </div>
           </form>
-          <div class="settings coding">
-            <h3 id="coding-h">Coding time from your editor</h3>
-            <p id="coding-help" class="fine"></p>
-            <label class="check"><input type="checkbox" id="coding-enabled"> Accept coding time from my editor plugin</label>
-            <details class="howto" open>
-              <summary>What you need</summary>
+          <p id="github-help" class="fine"></p>
+          <p id="github-msg" class="error" role="alert" hidden></p>
+        </section>
+
+        <section class="set coding" aria-labelledby="coding-h">
+          <h2 id="coding-h">Coding time</h2>
+          <label class="switch"><span>Count time from my editor<small id="coding-help"></small></span><input type="checkbox" role="switch" id="coding-enabled"></label>
+          <p id="coding-msg" class="error" role="alert" hidden></p>
+          <details class="howto fold">
+            <summary>Set up the editor plugin</summary>
               <ol>
                 <li>Run <code>phtt setup</code> on the machine you code on. It points the WakaTime plugin here by writing <code>~/.wakatime.cfg</code>. No WakaTime account or key needed.</li>
                 <li>Install the WakaTime plugin in your editor: the "WakaTime" extension in VS Code or Cursor, the plugin in JetBrains IDEs, or <code>vim-wakatime</code> in Vim and Neovim. This plugin is what tracks your typing. If it asks for an API key, close the prompt.</li>
-                <li>Tick the box above. It only lets this site keep what the plugin sends. Then code for a few minutes. Your time appears here and on the leaderboard under Coding.</li>
+                <li>Turn on the switch above. It only lets this site keep what the plugin sends. Then code for a few minutes. Your time appears here and on the leaderboard under Coding.</li>
               </ol>
               <p class="fine">Already have a WakaTime account key in <code>~/.wakatime.cfg</code>? Setup leaves it alone so your real account keeps working. To report here instead, delete the <code>api_key</code> and <code>api_url</code> lines and run <code>phtt setup</code> again. Only the time of each heartbeat is kept.</p>
-            </details>
-          </div>
-          <div class="danger">
-            <h3>Delete account</h3>
-            <p class="fine">Removes your user, devices, usage history, linked accounts and sessions from the server. This cannot be undone.</p>
-            <button id="delete-account" class="btn danger-btn" type="button">Delete my account…</button>
-          </div>
+          </details>
         </section>
+
+        <section class="set" aria-labelledby="account-h">
+          <h2 id="account-h">Account</h2>
+          <div class="line"><span>Setup tour<small>Devices, GitHub, coding time and the leaderboard.</small></span><button id="setup-reopen" class="btn" type="button">Start</button></div>
+          <div class="line"><span>Delete account<small>Removes your devices, history and linked accounts for good.</small></span><button id="delete-account" class="btn danger-btn" type="button">Delete</button></div>
+        </section>
+      </div>
       </div>
       <aside id="tour" class="tour" role="region" aria-labelledby="tour-title" hidden>
         <p id="tour-count" class="tour-count"></p>
@@ -273,7 +275,7 @@
   </main>
 
   <footer class="wrap foot">
-    <p class="fine"><a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>. Unofficial side project for Purdue Hackers members. Not a Purdue Hackers project and not affiliated with or endorsed by Purdue Hackers.</p>
+    <p>Unofficial side project, not affiliated with or endorsed by Purdue Hackers. <a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>, <a href="https://github.com/jeffthepineapple/purdue-hackers-usage/blob/main/docs/api.md">API contract</a>. Using Antigravity? See the separate <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">Antigravity usage tracker</a>. Icons: <a href="https://pixeliconlibrary.com">HackerNoon Pixel Icon Library</a>, CC BY 4.0.</p>
   </footer>
 
   <dialog id="confirm" aria-labelledby="confirm-title">

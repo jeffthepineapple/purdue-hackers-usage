@@ -1,0 +1,25 @@
+.v-column main { padding-top: clamp(40px, 9vh, 96px); }
+.measure { width: 480px; max-width: 100%; margin-inline: auto; }
+.v-column h1 { font-size: 40px; } .title { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+.intro { margin: 20px 0 24px; font-size: 17px; min-height: 2.9em; }
+.v-column .measure > .controls { display: grid; grid-template-columns: 1fr 1fr; } .controls .toggle { width: 100%; }
+.controls .toggle button { padding: 0 9px; min-height: 40px; }
+.people { counter-reset: p; margin-top: 16px; }
+.member { counter-increment: p; background: var(--bg); }
+.member summary { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-inline: -8px; padding-inline: 8px; transition: background-color 120ms var(--ease); }
+.member summary::before { content: counter(p); width: 22px; font: 500 15px var(--mono); }
+.member .name { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member .mark { margin-right: auto; } .member .n { font-size: 17px; }
+.member details[open] > summary { background: var(--fg); color: var(--bg); }
+@media (hover: hover) { .member details:not([open]) > summary:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); } }
+.member .x { padding: 20px 0 32px 32px; } .member .detail { grid-template-columns: minmax(0, 1fr); }
+.v-column section > h2 { margin: 48px 0 14px; }
+.code li { display: grid; grid-template-columns: 76px minmax(0, 1fr); padding: 5px 0; font-size: 16px; }
+.dot { display: inline-block; width: 10px; height: 10px; margin-right: 10px; background: var(--c); } .dot[data-c='outline'] { box-shadow: inset 0 0 0 1px var(--fg); }
+.v-column .deep, .v-column .foot { width: 480px; max-width: 100%; margin-inline: auto; } .v-column .foot { max-width: calc(100vw - 32px); padding-inline: 0; }
+.v-column .deep { margin-top: 48px; transition: none; } .v-column .deep[open] { width: 100%; max-width: 900px; }
+.card { position: fixed; top: 0; left: 0; z-index: 20; display: grid; gap: 10px; width: 264px; padding: 16px; background: var(--bg); border: 1px solid var(--rule); box-shadow: 0 8px 28px rgb(0 0 0 / 0.1); font-size: 14px; pointer-events: none; opacity: 0; scale: 0.97; transform-origin: top left; transition: opacity 120ms var(--ease), scale 120ms var(--ease); }
+.card.show { opacity: 1; scale: 1; transition-duration: 200ms; }
+.card .split { height: 100px; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .card { scale: 1; transition: opacity 120ms linear; } }
+@media (max-width: 480px) { .v-column .measure > .controls { grid-template-columns: 1fr; } }

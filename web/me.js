@@ -4,16 +4,18 @@ import { renderChart, SERIES } from './chart.js';
 import { agentName, compact, dayLabel, duration, exact, fmtUsd, relTime, rowTotal, utcDay } from './format.js';
 import { heatReadout, renderHeatmap } from './heatmap.js';
 import { cacheHitRatio, hourLabel, localHours, streaks, weekOverWeek } from './insights.js';
-import { createLiveBoard } from './liveboard.js';
+import { createStore } from './kit/kit.js';
 import { estimateCost, loadPrices } from './pricing.js';
-import { confirmDialog, currentUser, fillInstalls, mountHeader, replay, setText, toast } from './shell.js';
-import { createLeaderboard, renderBars, sortedByTotal } from './views.js';
+import { createProfile } from './profile.js';
+import { avatar, confirmDialog, currentUser, fillInstalls, mountHeader, replay, setText, toast } from './shell.js';
+import { renderBars, sortedByTotal } from './views.js';
 
 const RANGE_NAMES = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days', all: 'all time' };
-const BOARD_RANGE_NAMES = { '7d': '7 days', '30d': '30 days', all: 'all time' };
 const SOURCE_STATES = ['active', 'idle', 'unsupported', 'error', 'paused'];
 const TABS = ['overview', 'stats', 'devices', 'settings'];
 const MODEL_PREVIEW = 10;
+const MODEL_BARS = 7;
+const PICTURE_PX = 256;
 const REFRESH_MS = 5 * 60 * 1000;
 const TRAILING_REFETCH_MS = 30 * 1000;
 
@@ -37,7 +39,6 @@ const state = {
   all: null,
   devices: null,
   activity: null,
-  ranks: null,
   series: 'tokens',
   showCache: true,
   allModels: false,
@@ -47,7 +48,7 @@ const state = {
   timers: {},
 };
 let statsSeq = 0;
-let board;
+const board = createStore();
 
 /* ---------- auth ---------- */
 
@@ -81,10 +82,10 @@ function selectTab(name, { focus = false } = {}) {
     if (on && focus) tab.focus();
   }
   if (location.hash !== `#${name}`) history.replaceState(null, '', name === 'overview' ? location.pathname : `#${name}`);
-  if (name === 'stats') {
+  if (name === 'stats') requestAnimationFrame(() => renderStats());
+  if (name === 'overview') {
     requestAnimationFrame(() => {
-      renderStats();
-      const scroller = $('#panel-stats .heat-scroll');
+      const scroller = $('#panel-overview .heat-scroll');
       if (!scroller.dataset.placed) {
         scroller.scrollLeft = scroller.scrollWidth;
         scroller.dataset.placed = '1';
@@ -101,7 +102,7 @@ function wireTabs() {
   });
   list.addEventListener('keydown', (e) => {
     const i = TABS.findIndex((t) => $(`#tab-${t}`).getAttribute('aria-selected') === 'true');
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
     if (next == null) return;
     e.preventDefault();
     selectTab(TABS[(next + TABS.length) % TABS.length], { focus: true });
@@ -143,18 +144,18 @@ function renderStats(flash = new Set()) {
     v.title = exact(value);
     v.setAttribute('aria-hidden', 'true');
     $('.x', cell).textContent = exact(value);
-    if (flash.has(key)) replay(cell);
+    if (flash.has(key)) replay(v);
   }
-  const sub = $('#totals [data-key="output"] .sub');
-  sub.textContent = t.reasoning ? `incl. ${compact(t.reasoning)} reasoning` : '';
-  sub.title = t.reasoning ? `${exact(t.reasoning)} reasoning tokens, already counted in output` : '';
+  $('#totals [data-key="output"] .v').title = t.reasoning ? `${exact(values.output)}, including ${exact(t.reasoning)} reasoning tokens` : exact(values.output);
+  ['input', 'output', 'cache_read', 'cache_write'].forEach((k, i) => $('#split').children[i].style.setProperty('--v', values[k] / (values.total || 1)));
 
   renderNotice();
   renderInsights();
   renderDays(flash);
   renderHours();
+  renderBars($('#model-bars'), sortedByTotal(s.by_model ?? []).slice(0, MODEL_BARS), (r) => r.model ?? 'unknown model');
   renderBars($('#by-agent'), s.by_agent, (r) => agentName(r.agent));
-  renderBars($('#by-host'), s.by_host, (r) => r.host ?? 'Standalone (no host app)');
+  renderBars($('#by-host'), s.by_host, (r) => r.host ?? 'None, standalone');
   renderModels();
 }
 
@@ -180,10 +181,10 @@ function renderNotice() {
 
 const TOUR = [
   { id: 'install', tab: 'devices', target: '#devices-panel', title: 'Install the collector', text: 'Copy a command from the highlighted box, run it on a machine where you use a coding agent, then approve the device with Purdue Hackers ID. The install commands are in the highlighted box, and your device appears there.' },
-  { id: 'github', tab: 'settings', target: '#github-block', title: 'Link your GitHub account', text: 'Type your username in the highlighted box. Commits and pushes then show on the live board. Only the kind of event, a count and the time are kept.' },
-  { id: 'coding', tab: 'settings', target: '.coding', title: 'Add the editor plugin', text: 'Coding time comes from the WakaTime plugin in your editor, which you install yourself. Follow the highlighted steps, then accept its data with the button below or the checkbox.', coding: true },
-  { id: 'board', tab: 'settings', target: '#settings', title: 'Join the leaderboard', text: 'Tick the box, pick a handle and save. Only your handle and totals are public.' },
-  { id: 'explore', tab: 'overview', target: '#board-slot', title: 'Look around', text: 'This is the leaderboard. Rank by tokens, coding time or commits. My stats has your heatmap and models, Devices lists your machines.' },
+  { id: 'github', tab: 'settings', target: '#github-block', title: 'Link your GitHub account', text: 'Type your username in the highlighted box. Commits and pushes then show in the live feed. Only the kind of event, a count and the time are kept.' },
+  { id: 'coding', tab: 'settings', target: '.coding', title: 'Add the editor plugin', text: 'Coding time comes from the WakaTime plugin in your editor, which you install yourself. Follow the highlighted steps, then accept its data with the button below or the switch.', coding: true },
+  { id: 'board', tab: 'settings', target: '#settings', title: 'Join the leaderboard', text: 'Turn on the switch, pick a handle and save. Only your handle and totals are public.' },
+  { id: 'explore', tab: 'overview', target: '#you', title: 'Look around', text: 'Overview shows your rank, live activity and calendar. Stats breaks down your tokens, Devices lists your machines. The leaderboard is on the home page.' },
 ];
 
 function tourDone(id) {
@@ -279,22 +280,22 @@ function renderGlance() {
   const today = days.find((d) => d.day === utcDay(Date.now()));
   const { thisWeek, change } = weekOverWeek(days);
   const { current, longest } = streaks(days);
-  setTile('week', compact(thisWeek), change == null ? 'no earlier week' : `${change >= 0 ? '+' : ''}${Math.round(change * 100)}% vs last week`, exact(thisWeek));
+  setTile('week', compact(thisWeek), change == null ? '' : `${change >= 0 ? '+' : ''}${Math.round(change * 100)}% on the week before`, exact(thisWeek));
   setTile('today', compact(today ? rowTotal(today) : 0), `${exact(today?.requests || 0)} requests`, exact(today ? rowTotal(today) : 0));
-  setTile('streak', `${current} ${current === 1 ? 'day' : 'days'}`, `longest ${longest}`);
-  renderRank();
+  setTile('streak', `${current} ${current === 1 ? 'day' : 'days'}`, current && current === longest ? 'your longest yet' : `longest ${longest} days`);
 }
 
-function renderRank() {
-  const label = $('#glance [data-key="rank"] dt');
-  if (!state.ranks) return setTile('rank', '—', '');
-  const { entries, range } = state.ranks;
-  label.textContent = `Rank, ${BOARD_RANGE_NAMES[range]}`;
-  const handle = state.me?.user.handle;
-  const i = state.me?.user.public && handle ? entries.findIndex((e) => e.handle === handle) : -1;
-  if (i >= 0) setTile('rank', `#${i + 1}`, `of ${entries.length}`);
-  else if (!state.me?.user.public) setTile('rank', '—', 'Join in Settings');
-  else setTile('rank', '—', 'No usage in range');
+const myRow = () => state.me?.user.public && board.s.rows.find((r) => r.handle === state.me.user.handle);
+
+function renderIdentity() {
+  const { name, handle, public: shown, picture } = state.me.user;
+  const label = name || handle || 'Your dashboard';
+  $('#p-name').textContent = label;
+  for (const el of ['#p-avatar', '#pic-preview', '#who-avatar']) $(el).replaceChildren(avatar(label, picture));
+  const custom = !!picture?.startsWith('/api/public/picture/');
+  $('#pic-remove').hidden = !custom;
+  $('#pic-label').textContent = custom ? 'Change picture' : 'Upload picture';
+  $('#p-line').textContent = handle ? (shown ? handle : `${handle}, hidden`) : 'Not on the leaderboard';
 }
 
 /* ---------- insights ---------- */
@@ -302,16 +303,11 @@ function renderRank() {
 function renderInsights() {
   const s = state.stats;
   const ratio = cacheHitRatio(s.totals);
-  $('#in-cache').textContent = ratio == null ? '—' : `${Math.round(ratio * 100)}%`;
-  $('#in-cache-sub').textContent = ratio == null ? 'No prompt tokens in range.' : 'Prompt tokens served from cache.';
+  $('#in-cache').textContent = ratio == null ? '-' : `${Math.round(ratio * 100)}%`;
 
   const { thisWeek, lastWeek, change } = weekOverWeek(state.all?.by_day ?? []);
   $('#in-week').textContent = change == null ? compact(thisWeek) : `${change >= 0 ? '+' : ''}${Math.round(change * 100)}%`;
-  $('#in-week-sub').textContent = `${compact(thisWeek)} this week, ${compact(lastWeek)} last week.`;
-
-  const { longest } = streaks(state.all?.by_day ?? []);
-  $('#in-streak').textContent = `${longest} ${longest === 1 ? 'day' : 'days'}`;
-  $('#in-streak-sub').textContent = 'Days in a row with usage, all time.';
+  $('#in-week-sub').textContent = `${compact(thisWeek)} against ${compact(lastWeek)}`;
 
   let sum = 0;
   let unpriced = 0;
@@ -320,15 +316,15 @@ function renderInsights() {
     if (c == null) unpriced++;
     else sum += c;
   }
-  $('#in-cost').textContent = s.by_model?.length > unpriced ? `~${fmtUsd(sum)}` : '—';
-  $('#in-cost-sub').textContent = unpriced ? `${unpriced} model${unpriced > 1 ? 's' : ''} without a known price. Not a bill.` : 'OpenRouter prices. Not a bill.';
+  $('#in-cost').textContent = s.by_model?.length > unpriced ? `~${fmtUsd(sum)}` : '-';
+  $('#in-cost-sub').textContent = unpriced ? `${unpriced} model${unpriced > 1 ? 's' : ''} not priced` : 'at list prices, not a bill';
 }
 
 function renderHours() {
   const hours = localHours(state.stats.by_hour);
   const max = Math.max(1, ...hours.map((x) => x.requests));
   const peak = hours.reduce((a, b) => (b.requests > a.requests ? b : a));
-  $('#hours-note').textContent = peak.requests ? `Busiest around ${hourLabel(peak.hour)}. Approximate across daylight saving.` : 'No usage in this range.';
+  $('#hours-note').textContent = peak.requests ? `Around ${hourLabel(peak.hour)}, your time` : 'No usage in this range.';
   $('#hours').replaceChildren(
     ...hours.map((x) => {
       const bar = h('span', { class: 'bar' });
@@ -354,11 +350,10 @@ function renderDays(flash) {
       onHover(d) {
         $('#readout').textContent = d
           ? `${dayLabel(d.day)}: ${SERIES.filter(([k]) => activeKeys().includes(k)).map(([k, label]) => `${label.toLowerCase()} ${compact(d[k] || 0)}`).join(', ')}, ${exact(d.requests || 0)} requests`
-          : 'Hover a bar for that day.';
+          : 'Days are UTC. Hover a bar for its numbers.';
       },
     });
   }
-  $('.legend').dataset.cache = state.showCache ? 'on' : 'off';
   $('#day-rows').replaceChildren(
     ...[...days].reverse().map((d) =>
       h('tr', {}, h('th', { scope: 'row' }, d.day), ...['input', 'output', 'cache_read', 'cache_write', 'requests'].map((k) => h('td', { class: 'num' }, exact(d[k] || 0)))),
@@ -419,7 +414,7 @@ function drawHeat() {
     describe: (sum) => `${info.note} ${info.unit(sum)} in the last year.`,
     onHover: (c) => (readout.textContent = heatReadout(c, info.unit)),
   });
-  readout.textContent = `${info.unit(total)} in the last year. Hover a day.`;
+  readout.textContent = `${info.unit(total)} in the last year`;
   $('#heat-help').textContent =
     state.series === 'tokens' || link ? '' : 'Not linked yet. Add it in Settings and the first sync takes a minute or so.';
 }
@@ -486,7 +481,7 @@ function setLive(mode) {
   const el = $('#live');
   el.hidden = false;
   el.dataset.state = mode;
-  $('#live-text').textContent = { live: 'Your stream is live', connecting: 'Connecting', reconnecting: 'Reconnecting', offline: 'Offline' }[mode];
+  $('#live-text').textContent = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting', offline: 'Offline' }[mode];
 }
 
 function startLive() {
@@ -553,7 +548,8 @@ async function loadDevices() {
     const { devices } = await api('/api/devices');
     state.devices = devices;
     setText($('#devices-error'), '');
-    renderDevices();
+    // A refresh must not close a menu or drop a half-typed name.
+    if (!$('#devices .manage[open], #devices form:not([hidden])')) renderDevices();
     renderNotice();
     renderSetup();
   } catch (err) {
@@ -572,13 +568,14 @@ function sourceBadge(src) {
 function renderDevices() {
   const devices = state.devices ?? [];
   $('#devices-empty').hidden = devices.length > 0;
+  $('#add-device').hidden = !devices.length;
   $('#devices').replaceChildren(
     ...devices.map((d) => {
       const name = d.nickname || d.name || 'Unnamed device';
       const input = h('input', { type: 'text', maxlength: 80, value: d.nickname || '', 'aria-label': `Nickname for ${name}`, placeholder: 'Use reported hostname' });
       const form = h('form', { class: 'device-nickname', hidden: true },
         h('label', {}, 'Device nickname', input),
-        h('p', { class: 'fine' }, 'Leave empty to use the reported hostname.'),
+        h('p', { class: 'fine' }, 'Leave empty to use the hostname.'),
         h('button', { class: 'btn small', type: 'submit' }, 'Save'),
         h('button', { class: 'btn small', type: 'button', onclick: () => { form.hidden = true; } }, 'Cancel'),
         h('p', { class: 'error', role: 'alert' }),
@@ -589,29 +586,31 @@ function renderDevices() {
         save.disabled = true;
         try {
           await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: 'PATCH', body: { nickname: input.value } });
+          form.hidden = true;
           await loadDevices();
         } catch (err) {
           if (!onAuthLost(err)) form.querySelector('.error').textContent = `Could not save nickname: ${err.message}`;
           save.disabled = false;
         }
       });
-      const rename = h('button', { class: 'btn small', type: 'button', 'aria-label': `Edit nickname for ${name}`, onclick: () => { form.hidden = false; input.focus(); } }, 'Edit name');
-      const revoke = h('button', { class: 'btn small', type: 'button', disabled: d.revoked }, d.revoked ? 'Revoked' : 'Revoke');
+      const rename = h('button', { class: null, type: 'button', 'aria-label': `Edit nickname for ${name}`, onclick: () => { manage.open = false; form.hidden = false; input.focus(); } }, 'Rename');
+      const revoke = h('button', { class: null, type: 'button', disabled: d.revoked }, d.revoked ? 'Already revoked' : 'Revoke access');
       revoke.setAttribute('aria-label', `Revoke ${name}`);
       revoke.addEventListener('click', () => deviceAction(d, false));
-      const purge = h('button', { class: 'btn small danger-btn', type: 'button', 'aria-label': `Purge usage data of ${name}` }, 'Purge data');
+      const purge = h('button', { class: 'danger-item', type: 'button', 'aria-label': `Purge usage data of ${name}` }, 'Purge data');
       purge.addEventListener('click', () => deviceAction(d, true));
+      const manage = h('details', { class: 'manage' }, h('summary', { class: 'btn', 'aria-label': `Manage ${name}` }, 'Manage'), h('div', { class: 'menu' }, rename, revoke, purge));
       return h(
         'li',
         { class: d.revoked ? 'device revoked' : 'device' },
         h('div', {},
           h('h3', {}, name, ' ', d.revoked ? h('span', { class: 'badge st-revoked' }, 'revoked') : null),
-          d.nickname && d.name ? h('p', { class: 'meta' }, `Reported hostname: ${d.name}`) : null,
-          h('p', { class: 'meta' }, `${d.platform} · collector ${d.cli_version} · last seen `, h('time', { 'data-id': d.id }, relTime(d.last_seen_ms))),
+          d.nickname && d.name ? h('p', { class: 'meta' }, d.name) : null,
+          h('p', { class: 'meta' }, `${d.platform}, collector ${d.cli_version}, last seen `, h('time', { 'data-id': d.id }, relTime(d.last_seen_ms))),
           h('ul', { class: 'sources', 'aria-label': `Sources on ${name}` }, d.sources?.length ? d.sources.map(sourceBadge) : h('li', { class: 'badge st-none' }, 'no sources reported')),
           form,
         ),
-        h('div', { class: 'actions' }, rename, revoke, purge),
+        manage,
       );
     }),
   );
@@ -632,6 +631,7 @@ async function deviceAction(d, purge) {
       : { title: `Revoke ${name}?`, body: 'Its collector stops working immediately. Usage it already sent stays in your totals.', confirmLabel: 'Revoke device' },
   );
   if (!ok) return;
+  for (const el of document.querySelectorAll('#devices .manage[open]')) el.open = false;
   try {
     await api(`/api/devices/${encodeURIComponent(d.id)}${purge ? '?purge=1' : ''}`, { method: 'DELETE' });
     toast(purge ? `Purged ${d.name}` : `Revoked ${d.name}`);
@@ -674,10 +674,10 @@ function renderLinks() {
   }
   $('#set-github').disabled = gh ? !gh.configured : false;
   $('#github-help').textContent = link
-    ? 'Pushes, pull requests, reviews and issues show on the live board within a couple of minutes. Only the kind and time are kept, never repo names or messages.'
+    ? 'Commits, pull requests and reviews show up within a couple of minutes. Repo names and messages are never kept.'
     : gh && !gh.configured
       ? 'GitHub tracking is not enabled on this server yet.'
-      : 'Your public username. The server reads your daily commit counts and public events from GitHub. Self-reported, so anyone could claim any name, and the first claim wins.';
+      : 'Shows your public commits, pull requests and reviews. Repo names and messages are never kept. Usernames are self-reported and the first claim wins.';
   renderCoding();
   renderSetup();
 }
@@ -688,17 +688,18 @@ function renderCoding() {
   $('#coding-enabled').checked = on;
   $('#coding-help').textContent = on
     ? link.synced_ms
-      ? `Accepting. Last heartbeat from your editor ${relTime(link.synced_ms)}.`
-      : 'Accepting. Waiting for the first heartbeat from your editor plugin.'
-    : 'Off. Coding time needs the WakaTime plugin in your editor. This checkbox only lets the site keep what the plugin sends. Only the time of each heartbeat is kept. File names, projects and languages are dropped.';
+      ? `Last heartbeat ${relTime(link.synced_ms)}.`
+      : 'On. Waiting for the first heartbeat from your plugin.'
+    : 'Needs the WakaTime plugin. Only the time of each heartbeat is kept, never file names or projects.';
 }
 
 async function setCodingEnabled(e) {
   try {
     await api('/api/coding', { method: 'PATCH', body: { enabled: e.target.checked } });
+    setText($('#coding-msg'), '');
     toast(e.target.checked ? 'Accepting coding time' : 'Coding time off');
   } catch (err) {
-    if (!onAuthLost(err)) setText($('#settings-msg'), err.message);
+    if (!onAuthLost(err)) setText($('#coding-msg'), err.message);
   }
   await loadActivity();
 }
@@ -706,13 +707,62 @@ async function setCodingEnabled(e) {
 async function patchMe(body) {
   state.me = await api('/api/me', { method: 'PATCH', body });
   renderSetup();
-  $('#set-handle').value = state.me.user.handle ?? '';
+  renderIdentity();
+  fillProfileForm();
   $('#set-github').value = '';
   setText($('#settings-msg'), '');
   setText($('#github-msg'), '');
-  board.refresh();
-  renderRank();
+  board.setRange(board.s.range); // refetch, so joining or renaming shows at once
   await loadActivity();
+}
+
+/** Reads any image the browser can open as a centred square. Redrawing it also drops location data. */
+async function squarePicture(file) {
+  const image = await createImageBitmap(file);
+  const side = Math.min(image.width, image.height);
+  const canvas = h('canvas', { width: PICTURE_PX, height: PICTURE_PX });
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, PICTURE_PX, PICTURE_PX);
+  image.close();
+  // Browsers that cannot write WebP hand back a PNG, which the server takes too.
+  return new Promise((ok, fail) => canvas.toBlob((blob) => (blob ? ok(blob) : fail(new Error('empty'))), 'image/webp', 0.9));
+}
+
+async function changePicture(request, done) {
+  setText($('#pic-msg'), '');
+  try {
+    state.me = await request();
+    renderIdentity();
+    board.setRange(board.s.range);
+    toast(done);
+  } catch (err) {
+    if (!onAuthLost(err)) setText($('#pic-msg'), err.message);
+  }
+}
+
+function pickPicture(e) {
+  const file = e.target.files[0];
+  e.target.value = ''; // so the same file can be picked again
+  if (!file) return;
+  changePicture(async () => {
+    const body = await squarePicture(file).catch(() => {
+      throw new Error('That file is not a picture this browser can open. Try a PNG or JPEG.');
+    });
+    return api('/api/me/picture', { method: 'PUT', body });
+  }, 'Picture updated');
+}
+
+/** Save stays off until something differs from what the server has. */
+function syncSave() {
+  const { handle, public: shown } = state.me.user;
+  $('#settings-save').disabled = $('#set-handle').value.trim() === (handle ?? '') && $('#set-public').checked === !!shown;
+}
+
+function fillProfileForm() {
+  $('#set-public').checked = !!state.me.user.public;
+  $('#set-handle').value = state.me.user.handle ?? '';
+  syncSave();
 }
 
 async function saveSettings(e) {
@@ -726,7 +776,7 @@ async function saveSettings(e) {
   if (handle) body.handle = handle;
   try {
     await patchMe(body);
-    toast('Settings saved');
+    toast('Profile saved');
   } catch (err) {
     if (!onAuthLost(err)) setText(msg, err.message);
   }
@@ -800,7 +850,13 @@ function wire() {
     state.allModels = !state.allModels;
     renderModels();
   });
+  document.addEventListener('click', (e) => {
+    for (const el of document.querySelectorAll('.manage[open]')) if (!el.contains(e.target)) el.open = false;
+  });
   $('#settings').addEventListener('submit', saveSettings);
+  $('#settings').addEventListener('input', syncSave);
+  $('#pic-file').addEventListener('change', pickPicture);
+  $('#pic-remove').addEventListener('click', () => changePicture(() => api('/api/me/picture', { method: 'DELETE' }), 'Picture removed'));
   wireSetup();
   $('#unlink-github').addEventListener('click', unlinkGithub);
   $('#github-form').addEventListener('submit', linkGithub);
@@ -827,23 +883,17 @@ async function init() {
   }
   state.me = me;
   $('#dash').hidden = false;
-  $('#set-public').checked = !!me.user.public;
-  $('#set-handle').value = me.user.handle ?? '';
+  renderIdentity();
+  fillProfileForm();
   wire();
 
-  const liveBoard = createLiveBoard({ myHandle: () => state.me?.user.handle ?? null, onData: () => board?.rerender() });
-  $('#live-slot').replaceWith(liveBoard.el);
-  board = createLeaderboard({
-    myHandle: () => state.me?.user.handle ?? null,
-    isLive: liveBoard.isActive,
-    onRanks: (entries, range) => {
-      state.ranks = { entries, range };
-      renderRank();
-    },
+  const profile = createProfile();
+  $('#you-slot').replaceWith(profile.el);
+  $('#recent-slot').replaceWith(profile.recent);
+  board.subscribe((s) => {
+    profile.update(s, myRow(), state.me.user);
   });
-  $('#board-slot').replaceWith(board.el);
-  liveBoard.start();
-  board.refresh();
+  board.start();
   selectTab(location.hash.slice(1));
 
   const refreshPrices = async () => {

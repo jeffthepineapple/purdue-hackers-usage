@@ -20,12 +20,31 @@ use crate::{now_ms, Shared};
 
 const MINUTE_MS: i64 = 60_000;
 const WINDOW_MIN: i64 = 15;
-const FEED_LIMIT: i64 = 30;
+/// Per kind of event, so a busy minute of tokens cannot push commits off the feed.
+const FEED_LIMIT: i64 = 300;
 const PUBLIC: &str = "us.public = 1 AND us.handle IS NOT NULL";
 const CACHE: &str = "public, max-age=5";
 
 fn floor_minute(ms: i64) -> i64 {
     ms - ms.rem_euclid(MINUTE_MS)
+}
+
+/// The time from which `feed` is complete. A kind that filled its limit was cut at its oldest event.
+fn feed_from_ms(feed: &[Value], since: i64) -> i64 {
+    let mut kinds: HashMap<&str, (i64, i64)> = HashMap::new();
+    for event in feed {
+        let at = event["at_ms"].as_i64().unwrap_or(0);
+        let (count, oldest) = kinds
+            .entry(event["kind"].as_str().unwrap_or(""))
+            .or_insert((0, at));
+        *count += 1;
+        *oldest = at.min(*oldest);
+    }
+    kinds
+        .into_values()
+        .filter(|(count, _)| *count >= FEED_LIMIT)
+        .map(|(_, oldest)| oldest)
+        .fold(since, i64::max)
 }
 
 /// `GET /api/public/live`: the last 15 minutes for opted-in users.
@@ -110,7 +129,7 @@ pub async fn live(State(state): State<Shared>) -> Result<Response, ApiError> {
                 feed.push(event);
             }
             feed.sort_by_key(|e| std::cmp::Reverse(e["at_ms"].as_i64().unwrap_or(0)));
-            feed.truncate(FEED_LIMIT as usize);
+            let feed_from = feed_from_ms(&feed, since);
 
             Ok(json!({
                 "now_ms": now,
@@ -122,6 +141,7 @@ pub async fn live(State(state): State<Shared>) -> Result<Response, ApiError> {
                 "requests": requests,
                 "users": users,
                 "feed": feed,
+                "feed_from_ms": feed_from,
             }))
         })
         .await?;
@@ -221,4 +241,24 @@ pub async fn activity_days(State(state): State<Shared>) -> Result<Response, ApiE
         })
         .await?;
     Ok(([(CACHE_CONTROL, "public, max-age=30")], Json(body)).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn events(kind: &str, count: i64, oldest: i64) -> Vec<Value> {
+        (0..count)
+            .map(|i| json!({ "kind": kind, "at_ms": oldest + i }))
+            .collect()
+    }
+
+    #[test]
+    fn a_full_kind_moves_the_start_of_the_feed() {
+        let mut feed = events("github", 2, 1_000);
+        assert_eq!(feed_from_ms(&feed, 500), 500);
+        feed.extend(events("tokens", FEED_LIMIT, 7_000));
+        assert_eq!(feed_from_ms(&feed, 500), 7_000);
+        assert_eq!(feed_from_ms(&[], 500), 500);
+    }
 }

@@ -90,6 +90,11 @@ No usage or user data is sent to OpenRouter.
 from ID's user-info endpoint at browser sign-in. Only leaderboard members' pictures are public.
 Browsers load pictures directly from Purdue Hackers ID or its public image storage provider.
 
+`PUT /api/me/picture` replaces it with an upload. The body is the image: PNG, JPEG or WebP, at most
+256 KB (400 for another type, 413 when larger). `DELETE /api/me/picture` goes back to the one from ID.
+Both return the same shape as `GET /api/me`. An uploaded `picture` is a path on this server,
+`/api/public/picture/{id}`, which needs no auth and changes with every upload.
+
 `PATCH /api/me` body `{ "public": true, "handle": "ada", "github": "ada" }`
 (all optional). `handle` is 2 to 32 characters of `a-z 0-9 - _`, unique. Public means the user appears on the leaderboard and the live board.
 `github` is a public GitHub username. An empty string unlinks it and deletes its days. 400 on malformed input,
@@ -169,12 +174,12 @@ Counts are self-reported by each collector and the dashboard says so.
 
 `GET /api/public/live` covers the last 15 minutes and lists only users who are public and have a handle. Times are rounded down to the minute. `Cache-Control: public, max-age=5`.
 ```json
-{ "window_ms": 900000, "active_users": 0, "active_devices": 0, "tokens": 0, "tokens_per_minute": 0, "requests": 0,
+{ "now_ms": 0, "window_minutes": 15, "feed_from_ms": 0, "active_users": 0, "active_devices": 0, "tokens": 0, "tokens_per_minute": 0, "requests": 0,
   "users": [ { "handle": "ada", "recent": 0, "total": 0, "model": "gpt-5.5", "last_ms": 0 } ],
   "feed":  [ { "handle": "ada", "kind": "tokens", "at_ms": 0, "model": "gpt-5.5", "tokens": 0 },
              { "handle": "ada", "kind": "github", "at_ms": 0, "delta": 2 } ] }
 ```
-`feed.kind` is `tokens`, `github` or `wakatime` (new seconds of coding). A `github` row has `what` (`push`, `pr_opened`, `pr_merged`, `review`, `issue`, `comment`, `release` or `repo`) and `delta`, the commit count for a push and 1 otherwise. They come from the linked account's public events, so private repos never show. Only the kind, count and time are kept.
+`feed.kind` is `tokens`, `github` or `wakatime` (new seconds of coding). A `github` row has `what` (`push`, `pr_opened`, `pr_merged`, `review`, `issue`, `comment`, `release` or `repo`) and `delta`, the commit count for a push and 1 otherwise. They come from the linked account's public events, so private repos never show. Only the kind, count and time are kept. `feed` is newest first with at most 300 events of each kind. `feed_from_ms` is the time from which it is complete, normally 15 minutes ago and later only when a kind hit its limit.
 
 `GET /api/public/summary?range=24h|7d|30d|all` returns anonymous totals across everyone, opted in or not: `participants`, `totals`, `by_day` and the top 30 `by_model`. Cached for 30 seconds.
 

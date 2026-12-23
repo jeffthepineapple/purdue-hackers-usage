@@ -299,6 +299,7 @@ pub async fn leaderboard(
     let now = now_ms();
     let since = range.since_ms(now);
     let since_day = utc_day(since).to_string();
+    let picture = crate::picture::url_sql("us.id");
     let entries = state
         .db
         .call(move |conn| {
@@ -306,7 +307,7 @@ pub async fn leaderboard(
                 .prepare(&format!(
                     "SELECT us.handle, COALESCE(t.total, 0) AS total, COALESCE(t.input, 0), COALESCE(t.output, 0),
                             COALESCE(t.cache_read, 0), COALESCE(t.cache_write, 0),
-                            (SELECT url FROM user_pictures WHERE user_id = us.id),
+                            {picture},
                             COALESCE(a.coding_s, 0) AS coding_s, COALESCE(a.commits, 0) AS commits
                      FROM users us
                      LEFT JOIN (

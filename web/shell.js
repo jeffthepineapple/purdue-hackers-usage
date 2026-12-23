@@ -1,6 +1,5 @@
 import { api, ApiError } from './api.js';
 import { $, h } from './dom.js';
-import './pixels.js';
 
 const BASE = location.origin;
 const INSTALLS = [

@@ -1,0 +1,8 @@
+main h1 { padding-block: clamp(16px, 4vw, 48px) clamp(28px, 4vw, 48px); font-size: clamp(40px, 7vw, 96px); }
+.steps { counter-reset: s; border-bottom: 1px solid var(--rule); }
+.steps > li { counter-increment: s; display: grid; grid-template-columns: 64px minmax(0, 300px) minmax(0, 1fr); gap: 16px 24px; padding-block: 32px; border-top: 1px solid var(--rule); font-size: 17px; }
+.steps > li:first-child { border-top-color: var(--yellow); }
+.steps > li::before { content: counter(s); font: 400 44px/0.85 var(--pixel); color: var(--yellow); }
+.steps h2 + p { margin-top: 10px; } .steps p { max-width: 62ch; }
+.steps p + p, .install + .fine { margin-top: 14px; } [data-install] + .fine { margin-top: 16px; }
+@media (max-width: 860px) { .steps > li { grid-template-columns: 40px minmax(0, 1fr); } .steps > li > :last-child { grid-column: 1 / -1; } }

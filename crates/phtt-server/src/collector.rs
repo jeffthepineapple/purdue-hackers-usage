@@ -148,7 +148,7 @@ pub async fn ingest(
     let records = state
         .db
         .call(move |conn| {
-            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let tx = conn.transaction()?;
             {
                 let mut upsert = tx.prepare_cached(
                     "INSERT INTO usage(device_id, event_id, ts_ms, agent, host, provider, model,

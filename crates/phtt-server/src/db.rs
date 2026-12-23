@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 
 use crate::error::ApiError;
 
@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT, handle TEXT UNI
     public INTEGER NOT NULL DEFAULT 0, created_ms INTEGER);
 CREATE TABLE IF NOT EXISTS user_pictures(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     url TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS custom_pictures(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL UNIQUE, mime TEXT NOT NULL, bytes BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, user_id TEXT REFERENCES users ON DELETE CASCADE,
     name TEXT, platform TEXT, cli_version TEXT, token_hash TEXT UNIQUE, created_ms INTEGER,
     last_seen_ms INTEGER, revoked INTEGER DEFAULT 0);
@@ -62,9 +64,12 @@ impl Db {
     pub fn open(path: &Path, size: usize) -> Result<Db> {
         let mut conns = Vec::with_capacity(size.max(1));
         for i in 0..size.max(1) {
-            let conn =
+            let mut conn =
                 Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
             conn.busy_timeout(Duration::from_secs(5))?;
+            // Take the write lock up front. A deferred transaction that reads first fails with
+            // SQLITE_BUSY when another connection writes before it does, and never waits.
+            conn.set_transaction_behavior(TransactionBehavior::Immediate);
             conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;")?;
             if i == 0 {
                 conn.pragma_update(None, "journal_mode", "WAL")?;
@@ -106,5 +111,35 @@ impl Pool {
         self.conns[start % n]
             .lock()
             .unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A read followed by a write must survive another connection writing in between. A deferred
+    /// transaction fails at once there, whatever the busy timeout.
+    #[test]
+    fn a_transaction_that_reads_then_writes_waits_its_turn() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("t.db"), 2).unwrap();
+        let add = |conn: &Connection, id: &str| {
+            conn.execute("INSERT INTO users(id) VALUES (?1)", [id])
+                .map(drop)
+        };
+        let mut first = db.inner.acquire();
+        std::thread::scope(|threads| {
+            let tx = first.transaction().unwrap();
+            let users: i64 = tx
+                .query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(users, 0);
+            let other = threads.spawn(|| add(&db.inner.acquire(), "other"));
+            std::thread::sleep(Duration::from_millis(100));
+            add(&tx, "mine").unwrap();
+            tx.commit().unwrap();
+            other.join().unwrap().unwrap();
+        });
     }
 }

@@ -24,7 +24,10 @@ use crate::Shared;
 /// The `GET /api/me` body for `user_id`.
 pub fn load_me(conn: &Connection, user_id: &str) -> rusqlite::Result<Value> {
     conn.query_row(
-        "SELECT id, name, handle, public, (SELECT url FROM user_pictures WHERE user_id = users.id) FROM users WHERE id = ?1",
+        &format!(
+            "SELECT id, name, handle, public, {} FROM users WHERE id = ?1",
+            crate::picture::url_sql("users.id")
+        ),
         [user_id],
         |r| {
             Ok(json!({ "user": {
