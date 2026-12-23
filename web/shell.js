@@ -108,6 +108,14 @@ export function mountHeader(me, { onSignOut } = {}) {
   const name = me.user.name || me.user.handle || 'You';
   $('#who-name').textContent = name;
   $('#who-avatar').replaceChildren(avatar(name, me.user.picture));
+  $('#who-label').textContent = name.split(' ')[0];
+  const menu = $('#who');
+  document.addEventListener('click', (e) => !menu.contains(e.target) && (menu.open = false));
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !menu.open) return;
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  });
   $('#logout').addEventListener('click', async () => {
     try {
       await api('/auth/logout', { method: 'POST' });
