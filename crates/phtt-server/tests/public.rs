@@ -111,6 +111,57 @@ async fn live_board_names_only_opted_in_users_and_floors_times() {
 }
 
 #[tokio::test]
+async fn an_uploaded_picture_replaces_the_one_from_id_until_removed() {
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot really pixels";
+    let from_id = "https://id.purduehackers.com/avatar/test.svg";
+    let s = TestServer::start().await;
+    let (cookie, ada) = opt_in(&s, "ada").await;
+    s.ingest(&ada.token, usage("a1", 1000)).await;
+    let put = |bytes: &'static [u8]| {
+        s.session(Method::PUT, "/api/me/picture", &cookie)
+            .body(bytes)
+            .send()
+    };
+
+    let me: Value = put(PNG).await.unwrap().json().await.unwrap();
+    let url = me["user"]["picture"].as_str().unwrap().to_owned();
+    assert!(url.starts_with("/api/public/picture/"));
+    let res = s.req(Method::GET, &url).send().await.unwrap();
+    assert_eq!(res.headers()["content-type"], "image/png");
+    assert_eq!(res.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(&res.bytes().await.unwrap()[..], PNG);
+    let board = public_get(&s, "/api/leaderboard?range=7d").await;
+    assert_eq!(board["entries"][0]["picture"], url);
+
+    // Signing in again refreshes ID's picture but keeps the upload.
+    let again = s.login("ada").await;
+    assert_eq!(s.get_json("/api/me", &again).await["user"]["picture"], url);
+
+    assert_eq!(
+        put(b"<svg onload=alert(1)>").await.unwrap().status(),
+        StatusCode::BAD_REQUEST
+    );
+    let mut big = PNG.to_vec();
+    big.resize(300 * 1024, 0);
+    assert_eq!(
+        put(big.leak()).await.unwrap().status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    let anyone = s.req(Method::PUT, "/api/me/picture").body(PNG).send().await;
+    assert!(anyone.unwrap().status().is_client_error());
+
+    // A replacement gets a new address, and the old one is gone.
+    let me: Value = put(PNG).await.unwrap().json().await.unwrap();
+    assert_ne!(me["user"]["picture"], url);
+    let old = s.req(Method::GET, &url).send().await.unwrap();
+    assert_eq!(old.status(), StatusCode::NOT_FOUND);
+
+    let removed = s.session(Method::DELETE, "/api/me/picture", &cookie);
+    let me: Value = removed.send().await.unwrap().json().await.unwrap();
+    assert_eq!(me["user"]["picture"], from_id);
+}
+
+#[tokio::test]
 async fn github_and_editor_heartbeats_feed_the_live_board_until_the_user_opts_out() {
     let up = MockUpstream::start().await;
     let s = TestServer::start_with(HashMap::from([

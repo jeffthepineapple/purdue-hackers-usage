@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderMap, Request};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::Router;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -27,6 +27,7 @@ mod gh_events;
 mod heartbeat;
 mod hub;
 mod idtoken;
+mod picture;
 mod pricing;
 mod public;
 mod ratelimit;
@@ -113,6 +114,13 @@ pub fn router(state: Shared) -> Router {
         .route("/api/ping", get(collector::ping))
         .route("/api/device", delete(collector::delete_device))
         .route("/api/me", get(dashboard::me).patch(dashboard::update_me).delete(dashboard::delete_me))
+        .route(
+            "/api/me/picture",
+            put(picture::upload)
+                .delete(picture::remove)
+                .layer(DefaultBodyLimit::max(picture::MAX_BYTES)),
+        )
+        .route("/api/public/picture/{id}", get(picture::show))
         .route("/api/devices", get(dashboard::devices))
         .route("/api/devices/{id}", delete(dashboard::delete_device).patch(dashboard::update_device))
         .route("/api/stream", get(dashboard::stream))
