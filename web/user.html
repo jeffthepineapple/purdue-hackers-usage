@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Member | Token Tracker for Purdue Hackers (Unofficial)</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/glider.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/PixelHackers.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/kit/kit.css">
+  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/user.css">
+  <script type="module" src="/user.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="nav">
+      <div class="wrap">
+        <a class="home" href="/" aria-label="Token Tracker for Purdue Hackers, unofficial">
+          <svg viewBox="0 0 3 3" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
+          <span>Token Tracker</span>
+        </a>
+        <nav class="links" aria-label="Main">
+          <a class="to" href="/">Leaderboard</a>
+          <a class="to" href="/install">Install</a>
+          <a class="to agy" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
+        </nav>
+        <a id="signin" class="btn" href="/auth/login" hidden>Sign in<span class="with-id">&nbsp;with ID</span></a>
+        <details id="who" class="account" hidden>
+          <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span><span id="who-label" class="who-label" aria-hidden="true"></span><svg class="chev" viewBox="0 0 10 6" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h2v2H0zM2 2h2v2H2zM4 4h2v2H4zM6 2h2v2H6zM8 0h2v2H8z"/></svg></summary>
+          <div class="account-menu">
+            <span id="who-name"></span>
+            <a href="/me">Dashboard</a>
+            <button id="logout" type="button">Sign out</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <div id="member"><p class="note" role="status">Loading this member</p></div>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Opted-in members only. Counts are self-reported. Unofficial side project, not affiliated with or endorsed by Purdue Hackers. <a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>, <a href="https://github.com/jeffthepineapple/purdue-hackers-usage/blob/main/docs/api.md">API contract</a>. Using Antigravity? See the separate <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">Antigravity usage tracker</a>. Icons: <a href="https://pixeliconlibrary.com">HackerNoon Pixel Icon Library</a>, CC BY 4.0.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

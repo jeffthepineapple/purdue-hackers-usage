@@ -1,19 +1,22 @@
 import { codeOf, codeTotals, compact, duration, h, icon, isCode, keyed, plural, relTime, say, span, toggle } from './kit.js';
+import { linkProfile } from '/shell.js';
 import { arrivals, growth } from './log.js';
 
 const SHOWN = 80;
 const DRIP_MS = 600;
 const FILTERS = { all: () => true, code: isCode, use: (e) => !isCode(e) };
 
-function entry(e, fresh) {
+function entry(e, fresh, rows) {
   const c = isCode(e) ? codeOf(e) : { icon: e.kind === 'wakatime' ? 'clock' : 'bolt' };
   const what = h('span', {});
   const time = h('time', { class: 'n' });
+  const name = h('a', {}, e.handle);
   const li = h('li', { class: [isCode(e) && 'code', fresh && 'new'].filter(Boolean).join(' ') }, icon(c.icon),
-    h('p', {}, h('b', {}, e.handle), ' ', what, e.model ? h('small', {}, e.model) : null), time);
+    h('p', {}, h('b', {}, name), ' ', what, e.model ? h('small', {}, e.model) : null), time);
   li.ages = () => (time.textContent = relTime(e.at_ms).replace(' ago', ''));
   // A minute of token use keeps growing until the minute ends.
   li.update = (x) => {
+    linkProfile(name, rows().find((r) => r.handle === x.handle));
     what.textContent = x.kind === 'tokens' ? `used ${compact(x.tokens)} tokens` : x.kind === 'wakatime' ? `coded for ${duration(x.delta)}` : say(x);
     li.ages();
   };
@@ -43,7 +46,7 @@ export function liveFeed(store, onEvent = () => {}) {
     const events = new Map(store.s.log.map((e) => [e.key, e]));
     order = order.filter((k) => events.has(k));
     const shown = order.map((k) => events.get(k)).filter(FILTERS[filter]).slice(0, SHOWN);
-    keyed(list, shown, (e) => e.key, (e) => entry(e, live.has(e.key)));
+    keyed(list, shown, (e) => e.key, (e) => entry(e, live.has(e.key), () => store.s.rows));
     none.hidden = !started || shown.length > 0;
     waiting.textContent = paused && queue.length ? `${queue.length} waiting` : '';
   }

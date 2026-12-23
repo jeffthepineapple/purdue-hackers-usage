@@ -411,6 +411,7 @@ async fn pages_have_their_own_urls_and_stats_report_busy_hours() {
     };
     assert!(page("/me").await.contains("Your dashboard"));
     assert!(page("/install").await.contains("Install the"));
+    assert!(page("/u/ada").await.contains("id=\"member\""));
     let home = page("/").await;
     assert!(home.contains("Token leaderboard"));
     assert_eq!(
@@ -426,4 +427,122 @@ async fn pages_have_their_own_urls_and_stats_report_busy_hours() {
     assert_eq!(hours.len(), 1);
     assert!(hours[0]["hour"].as_i64().unwrap() < 24);
     assert_eq!(hours[0]["requests"], 1);
+}
+
+fn profile_settings(visibility: &str) -> Value {
+    json!({ "visibility": visibility, "bio": " Hello ", "link": "https://ada.dev", "accent": "teal",
+            "sections": ["badges", "stats", "year", "models", "agents"], "pins": ["tokens-1"] })
+}
+
+async fn put_profile(s: &TestServer, cookie: &str, body: Value) -> StatusCode {
+    let req = s.session(Method::PUT, "/api/me/profile", cookie);
+    req.json(&body).send().await.unwrap().status()
+}
+
+#[tokio::test]
+async fn profiles_show_bio_stats_and_badges() {
+    let s = TestServer::start().await;
+    let (cookie, ada) = opt_in(&s, "ada").await;
+    s.ingest(&ada.token, usage("a1", 1_300_000_000)).await;
+    let (_, grace) = opt_in(&s, "grace").await;
+    s.ingest(&grace.token, usage("g1", 1_500_000_000)).await;
+    let status = put_profile(&s, &cookie, profile_settings("public")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let p = public_get(&s, "/api/public/users/ada").await;
+    assert_eq!(p["bio"], "Hello");
+    assert_eq!(p["link"], "https://ada.dev/");
+    assert_eq!(p["accent"], "teal");
+    assert_eq!(p["sections"][0], "badges");
+    assert_eq!(p["pins"], json!(["tokens-1"]));
+    assert_eq!(p["rank"], 2);
+    assert_eq!(p["totals"]["input"], 1_300_000_000);
+    assert_eq!(p["streak"], json!({ "current": 1, "longest": 1 }));
+    assert_eq!(
+        p["days"]["tokens"],
+        json!([{ "day": today(), "value": 1_300_000_000 }])
+    );
+    assert_eq!(p["by_model"][0]["model"], "gpt-5.5");
+    assert_eq!(p["mine"], false);
+    assert!(p.get("visibility").is_none());
+    let badges = p["badges"].as_array().unwrap();
+    let level = |id: &str| badges.iter().find(|b| b["id"] == id).unwrap()["level"].clone();
+    assert_eq!(level("tokens"), 1);
+    assert_eq!(level("streak"), 0);
+
+    for (key, bad) in [
+        ("link", json!("javascript:alert(1)")),
+        ("bio", json!("a".repeat(281))),
+        ("accent", json!("url(evil)")),
+        ("sections", json!(["stats", "stats"])),
+        ("pins", json!(["nope-1"])),
+        ("visibility", json!("everyone")),
+    ] {
+        let mut body = profile_settings("public");
+        body[key] = bad;
+        let status = put_profile(&s, &cookie, body).await;
+        assert!(status.is_client_error(), "{key}: {status}");
+    }
+}
+
+#[tokio::test]
+async fn profile_visibility_is_the_owners_choice_and_starts_private() {
+    let s = TestServer::start().await;
+    let (ada, dev) = opt_in(&s, "ada").await;
+    s.ingest(&dev.token, usage("a1", 1_300_000_000)).await;
+    let bob = s.login("bob").await;
+    let path = "/api/public/users/ada";
+    // What the owner, another member and a signed-out visitor get.
+    let seen = || async {
+        let mut out = Vec::new();
+        for cookie in [Some(&ada), Some(&bob), None] {
+            let req = match cookie {
+                Some(c) => s.session(Method::GET, path, c),
+                None => s.req(Method::GET, path),
+            };
+            let res = req.send().await.unwrap();
+            if res.status().is_success() {
+                assert_eq!(res.headers()["cache-control"], "private, no-store");
+            } else {
+                assert_eq!(res.status(), StatusCode::NOT_FOUND);
+            }
+            out.push(res.status().is_success());
+        }
+        out
+    };
+    let on_board = || async {
+        public_get(&s, "/api/leaderboard?range=7d").await["entries"][0]["profile"].clone()
+    };
+    assert_eq!(seen().await, [true, false, false], "private by default");
+    assert_eq!(on_board().await, Value::Null);
+    put_profile(&s, &ada, profile_settings("members")).await;
+    assert_eq!(seen().await, [true, true, false]);
+    assert_eq!(on_board().await, "members");
+    put_profile(&s, &ada, profile_settings("public")).await;
+    assert_eq!(seen().await, [true, true, true]);
+    assert_eq!(on_board().await, "public");
+    put_profile(&s, &ada, profile_settings("private")).await;
+    assert_eq!(seen().await, [true, false, false]);
+}
+
+#[tokio::test]
+async fn hidden_profile_sections_never_leave_the_server() {
+    let s = TestServer::start().await;
+    let (ada, dev) = opt_in(&s, "ada").await;
+    s.ingest(&dev.token, usage("a1", 1_345_678_901)).await;
+    let mut body = profile_settings("public");
+    body["sections"] = json!(["badges"]);
+    put_profile(&s, &ada, body).await;
+
+    let p = public_get(&s, "/api/public/users/ada").await;
+    for key in ["totals", "rank", "best_day", "days", "by_model", "by_agent"] {
+        assert!(p.get(key).is_none(), "{key} is hidden");
+    }
+    assert_eq!(p["badges"][0]["level"], 1);
+    assert!(!p.to_string().contains("1345678901"));
+
+    let mine = s.get_json("/api/public/users/ada", &ada).await;
+    assert_eq!(mine["totals"]["input"], 1_345_678_901);
+    assert_eq!(mine["visibility"], "public");
+    assert_eq!(mine["mine"], true);
 }

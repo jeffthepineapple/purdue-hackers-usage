@@ -29,6 +29,7 @@ mod hub;
 mod idtoken;
 mod picture;
 mod pricing;
+mod profiles;
 mod public;
 mod ratelimit;
 mod stats;
@@ -120,6 +121,7 @@ pub fn router(state: Shared) -> Router {
                 .delete(picture::remove)
                 .layer(DefaultBodyLimit::max(picture::MAX_BYTES)),
         )
+        .route("/api/me/profile", put(profiles::update))
         .route("/api/public/picture/{id}", get(picture::show))
         .route("/api/devices", get(dashboard::devices))
         .route("/api/devices/{id}", delete(dashboard::delete_device).patch(dashboard::update_device))
@@ -130,6 +132,7 @@ pub fn router(state: Shared) -> Router {
         .route("/api/coding/users/current/heartbeats", post(heartbeat::single))
         .route("/api/coding/users/current/heartbeats.bulk", post(heartbeat::bulk))
         .route("/api/leaderboard", get(stats::leaderboard))
+        .route("/api/public/users/{handle}", get(profiles::show))
         .route("/api/public/live", get(public::live))
         .route("/api/public/summary", get(public::summary))
         .route("/api/public/activity", get(public::activity_days))

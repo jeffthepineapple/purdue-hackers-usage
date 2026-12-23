@@ -60,7 +60,11 @@ pub async fn fallback(method: Method, uri: Uri) -> Response {
         return ApiError::not_found().into_response();
     }
     let page_route = path.is_empty() || !path.rsplit('/').next().unwrap_or("").contains('.');
-    let page = format!("{path}.html");
+    // `/u/ada` is one page for every member. It reads the handle from its own address.
+    let page = match path.strip_prefix("u/") {
+        Some(_) => "user.html".to_owned(),
+        None => format!("{path}.html"),
+    };
     let file = asset(path)
         .filter(|_| !path.is_empty())
         .map(|bytes| (path, bytes));

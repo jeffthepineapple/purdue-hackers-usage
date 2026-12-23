@@ -107,6 +107,11 @@ const devices = [
 ];
 
 const user = { id: 'u_1', name: 'Ada Lovelace', handle: 'ada', public: true, picture: 'https://id.purduehackers.com/avatar/demo.svg' };
+let profile = { visibility: 'private', bio: 'Analytical engines, mostly.\nCurrently teaching one to weave.', link: 'https://example.com/ada', accent: 'yellow', sections: ['stats', 'badges', 'year', 'models', 'agents'], pins: [] };
+// grace is public and styled, linus is members only, radia is private, everyone else is public.
+const LOOKS = { grace: { accent: 'pink', sections: ['badges', 'year', 'agents'], pins: ['tokens-3', 'streak-2'], bio: 'Compilers, nanoseconds and moths.' }, linus: { visibility: 'members' }, radia: { visibility: 'private' } };
+const lookOf = (handle) => (handle === user.handle ? profile : { visibility: 'public', bio: '', link: '', accent: 'yellow', sections: ['stats', 'badges', 'year', 'models', 'agents'], pins: [], ...LOOKS[handle] });
+const openTo = (handle) => { const v = lookOf(handle).visibility; return v === 'private' ? null : v; };
 // [handle, base tokens over 30 days, model, how often they act (0 = never live)]
 const others = [
   ['grace', 9.2e9, 'claude-opus-4-5', 3], ['linus', 4.1e9, 'gpt-5.5', 3], ['radia', 3.6e9, 'claude-sonnet-4-5', 2], ['margaret', 1.3e9, 'gpt-5.5', 2],
@@ -221,6 +226,47 @@ function activityDays(kind) {
   return days;
 }
 
+// One made-up year per member, kept so a reload shows the same numbers. dennis is brand new.
+const memberYears = new Map();
+function memberProfile(handle, signedIn) {
+  const mine = handle === user.handle && signedIn;
+  const i = others.findIndex(([h]) => h === handle);
+  if (!mine && i < 0 && handle !== user.handle) return null;
+  const { visibility, ...look } = lookOf(handle);
+  if (!(mine || visibility === 'public' || (visibility === 'members' && signedIn))) return null;
+  const fresh = handle === 'dennis';
+  const base = fresh ? 4e5 : i < 0 ? 6e9 : others[i][1] * 2.5;
+  if (!memberYears.has(handle)) {
+    const wave = fresh ? [{ day: utcDay(Date.now()), value: 1 }] : activityDays('github');
+    const sum = wave.reduce((s, d) => s + d.value, 0);
+    memberYears.set(handle, { tokens: wave.map((d) => ({ day: d.day, value: Math.round((d.value / sum) * base) })), github: fresh ? [] : activityDays('github'), wakatime: fresh ? [] : activityDays('wakatime') });
+  }
+  const days = memberYears.get(handle);
+  const sum = (list) => list.reduce((s, d) => s + d.value, 0);
+  const tokens = sum(days.tokens), commits = sum(days.github), coding_s = sum(days.wakatime);
+  const best_day = Math.max(...days.tokens.map((d) => d.value));
+  const longest = fresh ? 1 : 8 + (i + 1), models = fresh ? 1 : 6, agents = fresh ? 1 : 3;
+  const badge = (id, value, tiers) => ({ id, value, tiers, level: tiers.filter((t) => value >= t).length });
+  const share = (names, key) => names.map((n, k) => ({ [key]: n, tokens: Math.round(tokens * [0.55, 0.25, 0.12, 0.05, 0.03][k]) }));
+  const p = {
+    handle, picture: i < 0 ? upload?.url ?? user.picture : null, mine, ...look, ...(mine && { visibility }),
+    joined_ms: Date.now() - 80 * DAY, rank: fresh ? null : mine ? 4 : i + 1,
+    totals: { input: Math.round(tokens * 0.05), output: Math.round(tokens * 0.02), cache_write: Math.round(tokens * 0.05), cache_read: Math.round(tokens * 0.88), requests: Math.round(tokens / 90_000) },
+    commits, coding_s, active_days: days.tokens.length, best_day, streak: { current: fresh ? 1 : 5, longest },
+    by_model: share(fresh ? ['gpt-5-mini'] : ['claude-opus-4-5', 'gpt-5.5', 'claude-sonnet-4-5', 'gemini-2.5-pro', 'kimi-k3'], 'model'),
+    by_agent: share(fresh ? ['codex'] : ['claude-code', 'codex', 'omp'], 'agent'),
+    days,
+    badges: [badge('tokens', tokens, [1e9, 1e10, 5e10, 1.5e11]), badge('best_day', best_day, [1e8, 4e8, 1e9, 2.5e9]), badge('streak', longest, [14, 45, 120, 365]), badge('days', days.tokens.length, [30, 120, 365, 730]),
+      badge('models', models, [10, 20, 35, 50]), badge('agents', agents, [2, 3, 4]), badge('commits', commits, [250, 1500, 4000, 10_000]), badge('coding', coding_s, [180_000, 720_000, 2_160_000, 5_400_000])],
+  };
+  if (!mine) {
+    const hide = { stats: ['rank', 'totals', 'commits', 'coding_s', 'active_days', 'best_day', 'streak'], badges: ['badges', 'pins'], year: ['days'], models: ['by_model'], agents: ['by_agent'] };
+    if (!look.sections.includes('stats')) p.badges.forEach((b) => (b.value = null));
+    for (const [id, keys] of Object.entries(hide)) if (!look.sections.includes(id)) keys.forEach((k) => delete p[k]);
+  }
+  return p;
+}
+
 let upload = null; // { id, type, bytes }
 const links = { github: null, wakatime: null };
 let codingEnabled = false;
@@ -310,7 +356,7 @@ async function handle(req, res) {
       const total = Math.round(base * mult) + live.tokens;
       const [output, input, cache_write] = [0.012 + (i % 4) * 0.004, 0.03 + (i % 3) * 0.02, 0.03 + (i % 5) * 0.01].map((share) => Math.round(total * share));
       return { handle, total, input, output, cache_write, cache_read: total - input - output - cache_write,
-        coding_s: Math.round(((i * 7919) % 40 + 3) * 3600 * mult) + live.coding_s, commits: Math.round(((i * 31) % 90 + 2) * mult) + live.commits };
+        coding_s: Math.round(((i * 7919) % 40 + 3) * 3600 * mult) + live.coding_s, commits: Math.round(((i * 31) % 90 + 2) * mult) + live.commits, profile: openTo(handle) };
     };
     const rows = others.map(([handle, base], i) => row(handle, base, i, sim.get(handle)));
     if (user.public && user.handle && signedIn) rows.push({ ...row(user.handle, 2.4e9, 5, sim.get('ada')), picture: upload?.url ?? null });
@@ -330,6 +376,11 @@ async function handle(req, res) {
   if (path === '/api/public/activity') {
     const sum = (kind) => ({ since_ms: Date.now() - 365 * DAY, days: activityDays(kind) });
     return json(res, 200, { github: sum('github'), wakatime: sum('wakatime') });
+  }
+
+  if (path.startsWith('/api/public/users/')) {
+    const p = memberProfile(decodeURIComponent(path.slice('/api/public/users/'.length)), signedIn);
+    return p ? json(res, 200, p) : json(res, 404, { error: 'not found' });
   }
 
   if (path.startsWith('/api/public/picture/')) {
@@ -358,6 +409,13 @@ async function handle(req, res) {
         }
         return json(res, 200, { user: { ...user, picture: upload?.url ?? user.picture, github: links.github } });
       }
+    }
+    if (path === '/api/me/profile' && req.method === 'PUT') {
+      const body = await readBody(req);
+      if ([...body.bio.trim()].length > 280) return json(res, 400, { error: 'bio must be at most 280 characters with no control characters' });
+      if (body.link && !/^https?:\/\/[^\s/@]+(\/\S*)?$/i.test(body.link)) return json(res, 400, { error: 'link must be a full http or https address' });
+      profile = { ...body, bio: body.bio.trim() };
+      return json(res, 204);
     }
     if (path === '/api/me/picture') {
       if (req.method === 'PUT') {
@@ -435,13 +493,13 @@ async function handle(req, res) {
     }
   }
 
-  const rel = path === '/' ? 'index.html' : path === '/me' || path === '/install' ? `${path.slice(1)}.html` : normalize(path).replace(/^([/\\])+/, '');
+  const rel = path === '/' ? 'index.html' : path.startsWith('/u/') ? 'user.html' : path === '/me' || path === '/install' ? `${path.slice(1)}.html` : normalize(path).replace(/^([/\\])+/, '');
   if (rel.includes('..') || rel.startsWith('dev-server')) return json(res, 404, { error: 'not found' });
   try {
     const data = await readFile(join(ROOT, rel));
     const headers = { 'content-type': TYPES[extname(rel)] ?? 'application/octet-stream', 'content-security-policy': CSP, 'cache-control': 'no-store' };
     let body = data;
-    if (rel === 'index.html' || rel === 'me.html') {
+    if (rel === 'index.html' || rel === 'me.html' || rel === 'user.html') {
       const asParam = url.searchParams.get('as');
       const as = SCENARIOS.some(([id]) => id === asParam) ? asParam : null;
       if (as) headers['set-cookie'] = `phtt_dev=${as}; Path=/`;

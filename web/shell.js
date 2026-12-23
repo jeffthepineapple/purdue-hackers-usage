@@ -92,6 +92,9 @@ export async function currentUser() {
   }
 }
 
+/** A member's profile page. */
+export const profileUrl = (handle) => `/u/${encodeURIComponent(handle)}`;
+
 export function avatar(name, picture) {
   const fallback = h('span', { class: 'avatar-initial' }, (name || '?').trim().charAt(0).toUpperCase() || '?');
   if (!picture) return fallback;
@@ -100,8 +103,22 @@ export function avatar(name, picture) {
   return image;
 }
 
+let viewer = null;
+/** Points a member's name at their profile when this visitor may open it, else leaves it as plain text. */
+export function linkProfile(a, { handle, profile } = {}) {
+  if (profile === 'public' || (viewer && (profile === 'members' || (handle && viewer.handle === handle)))) a.href = profileUrl(handle);
+  else a.removeAttribute('href');
+}
+
+/** The account menu links to your own profile once you have a handle. */
+export function showProfileLink({ handle }) {
+  $('#who-profile')?.remove();
+  if (handle) $('#who-name').after(h('a', { id: 'who-profile', href: profileUrl(handle) }, 'Your profile'));
+}
+
 /** Fills the shared header for the visitor and wires Sign out. */
 export function mountHeader(me, { onSignOut } = {}) {
+  viewer = me?.user ?? null;
   $('#signin').hidden = !!me;
   $('#who').hidden = !me;
   if (!me) return;
@@ -109,6 +126,7 @@ export function mountHeader(me, { onSignOut } = {}) {
   $('#who-name').textContent = name;
   $('#who-avatar').replaceChildren(avatar(name, me.user.picture));
   $('#who-label').textContent = name.split(' ')[0];
+  showProfileLink(me.user);
   const menu = $('#who');
   document.addEventListener('click', (e) => !menu.contains(e.target) && (menu.open = false));
   menu.addEventListener('keydown', (e) => {

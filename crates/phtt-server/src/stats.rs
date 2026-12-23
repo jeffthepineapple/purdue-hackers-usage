@@ -308,8 +308,10 @@ pub async fn leaderboard(
                     "SELECT us.handle, COALESCE(t.total, 0) AS total, COALESCE(t.input, 0), COALESCE(t.output, 0),
                             COALESCE(t.cache_read, 0), COALESCE(t.cache_write, 0),
                             {picture},
-                            COALESCE(a.coding_s, 0) AS coding_s, COALESCE(a.commits, 0) AS commits
+                            COALESCE(a.coding_s, 0) AS coding_s, COALESCE(a.commits, 0) AS commits,
+                            CASE WHEN p.visibility IN ('public', 'members') THEN p.visibility END
                      FROM users us
+                     LEFT JOIN user_profiles p ON p.user_id = us.id
                      LEFT JOIN (
                         SELECT d.user_id AS uid, {TOTAL} AS total,
                                COALESCE(SUM(u.input), 0) AS input, COALESCE(SUM(u.output), 0) AS output,
@@ -335,6 +337,7 @@ pub async fn leaderboard(
                         "picture": r.get::<_, Option<String>>(6)?,
                         "coding_s": r.get::<_, i64>(7)?,
                         "commits": r.get::<_, i64>(8)?,
+                        "profile": r.get::<_, Option<String>>(9)?,
                     }))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;

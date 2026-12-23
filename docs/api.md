@@ -101,6 +101,16 @@ Both return the same shape as `GET /api/me`. An uploaded `picture` is a path on 
 409 when the account is already linked to another user, 503 when the server has no `GITHUB_TOKEN`. Returns the same shape as `GET /api/me`.
 The claim is self-reported and unverified, and the first user to claim an account keeps it.
 
+`PUT /api/me/profile` replaces the caller's profile settings. Every field is required. 204, or 4xx on a bad value.
+```json
+{ "visibility": "public", "bio": "I build things", "link": "https://ada.dev", "accent": "yellow",
+  "sections": ["stats", "badges", "year", "models", "agents"], "pins": ["streak-2"] }
+```
+`visibility` is `public`, `members` (anyone signed in) or `private` (only the owner), and is `private` until set. It is separate from being on the leaderboard.
+`bio` is at most 280 characters and may hold line breaks. `link` is an http or https address of at most 200 bytes. Either may be empty.
+`accent` is `yellow`, `orange`, `pink`, `periwinkle`, `blue`, `teal` or `lime`. `sections` lists the sections to show, in order.
+`pins` holds up to 4 badges as `family-level`. The page shows one badge per family at the level reached, so a pin follows its family's upgrades and shows once the family has a level.
+
 ### Coding time (WakaTime-compatible)
 Editor plugins that speak the WakaTime heartbeat protocol can report here instead of wakatime.com. Nothing is sent to WakaTime.
 
@@ -165,8 +175,9 @@ Only the device owner can change it.
 
 `GET /api/leaderboard?range=7d|30d|all&by=tokens|coding|commits` (no auth)
 ```json
-{ "range": "30d", "by": "tokens", "entries": [ { "handle": "ada", "total": 0, "input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "coding_s": 0, "commits": 0 } ] }
+{ "range": "30d", "by": "tokens", "entries": [ { "handle": "ada", "total": 0, "input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "coding_s": 0, "commits": 0, "profile": "public" } ] }
 ```
+`profile` is `public` or `members` when others can open the profile, otherwise null.
 Only users with `public = true` and a handle appear, and only those with a value above zero for the chosen `by`. At most 100 entries, ordered by `total` (tokens), `coding_s` (seconds of coding time) or `commits`, descending. Coding time and commits are self-reported.
 Counts are self-reported by each collector and the dashboard says so.
 
@@ -183,12 +194,26 @@ Counts are self-reported by each collector and the dashboard says so.
 
 `GET /api/public/summary?range=24h|7d|30d|all` returns anonymous totals across everyone, opted in or not: `participants`, `totals`, `by_day` and the top 30 `by_model`. Cached for 30 seconds.
 
+`GET /api/public/users/{handle}` is one member's profile, shown at `/u/{handle}`. The session is optional. 404 when the handle does not exist or the caller may not see it. Never cached.
+```json
+{ "handle": "ada", "mine": false, "picture": null, "bio": "", "link": "", "accent": "yellow",
+  "sections": ["stats", "badges", "year", "models", "agents"], "pins": [], "joined_ms": 0, "rank": 1,
+  "totals": { "input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "requests": 0 },
+  "commits": 0, "coding_s": 0, "active_days": 0, "best_day": 0, "streak": { "current": 0, "longest": 0 },
+  "by_model": [ { "model": "gpt-5.5", "tokens": 0 } ], "by_agent": [ { "agent": "codex", "tokens": 0 } ],
+  "days": { "tokens": [ { "day": "2026-12-01", "value": 0 } ], "github": [], "wakatime": [] },
+  "badges": [ { "id": "streak", "value": 50, "tiers": [14, 45, 120, 365], "level": 2 } ] }
+```
+Totals are all time. `rank` is the place by tokens over 30 days, or null with none. `joined_ms` is rounded down to the UTC day. `by_model` holds the top 5, and `days` the last 371 days that have a value. `level` counts the `tiers` that `value` has reached. Badges are `tokens`, `best_day`, `streak` (longest, in days), `days` (days with usage), `models`, `agents`, `commits` and `coding` (seconds). They are computed from stored history on each request, so deleting usage can lower them. The linked GitHub account and the display name are not included.
+Fields of a section missing from `sections` are left out: `rank`, `totals`, `commits`, `coding_s`, `active_days`, `best_day` and `streak` for `stats`; `badges` and `pins` for `badges`; `days`, `by_model` and `by_agent` for the rest. Without `stats`, each badge's `value` is null. The owner always gets everything, plus `visibility`.
+
 `GET /api/public/activity` returns daily commit counts and coding seconds summed over users who are public with a handle, as `{ "github": { "since_ms": 0, "days": [...] }, "wakatime": { ... } }`.
 
 ## Storage (server, SQLite)
 
 ```sql
 users(id TEXT PRIMARY KEY, name TEXT, handle TEXT UNIQUE, public INTEGER NOT NULL DEFAULT 0, created_ms INTEGER)
+user_profiles(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, visibility TEXT NOT NULL, bio TEXT NOT NULL, link TEXT NOT NULL, look TEXT NOT NULL)
 devices(id TEXT PRIMARY KEY, user_id TEXT REFERENCES users ON DELETE CASCADE, name TEXT, platform TEXT,
         cli_version TEXT, token_hash TEXT UNIQUE, created_ms INTEGER, last_seen_ms INTEGER, revoked INTEGER DEFAULT 0)
 device_nicknames(device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE, nickname TEXT NOT NULL)

@@ -22,6 +22,7 @@ h1 { font-size: clamp(38px, 4.2vw, 60px); }
 .line summary { position: relative; display: grid; grid-template-columns: var(--cols); align-items: center; gap: var(--gap); min-height: 72px; padding: 0 12px; }
 @media (hover: hover) { .line:not([data-rank='1']) summary:hover { background: #141414; } }
 .rank { font-size: 19px; font-weight: 600; }
+main a.name { text-decoration: none; } @media (hover: hover) { main a.name[href]:hover { text-decoration: underline 2px; } }
 .name { font: 400 26px/1 var(--pixel); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .face { width: 28px; height: 28px; flex: none; object-fit: cover; } .face[hidden] { display: none; }
@@ -76,7 +77,7 @@ h1 { font-size: clamp(38px, 4.2vw, 60px); }
 .feed li > .icon { box-sizing: border-box; width: 28px; height: 28px; padding: 2px; color: var(--yellow); }
 .feed li.code > .icon { background: var(--yellow); color: #000; }
 .feed li.new { animation: arrive 2.4s var(--ease); } @keyframes arrive { from { background: #4a3e00; } } .feed li.new > .icon { animation: land 420ms var(--ease); }
-.feed b { font-weight: 600; } .feed .n { font-size: 14px; } .feed time { white-space: nowrap; }
+.feed b { font-weight: 600; } .feed b a { text-decoration: none; } @media (hover: hover) { .feed b a[href]:hover { text-decoration: underline; } } .feed .n { font-size: 14px; } .feed time { white-space: nowrap; }
 .feed small { display: block; font: 500 14px var(--mono); overflow-wrap: anywhere; }
 .feed .none { display: block; padding: 20px 0; border: 0; }
 

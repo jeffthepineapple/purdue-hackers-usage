@@ -4,7 +4,7 @@ import { liveFeed } from './kit/feed.js';
 import { boardNote, codeOf, compact, controls, createStore, deepStats, exact, h, icon, isCode, keyed, liveState, member, METRICS, nowText, put, relTime, say, sign, upper } from './kit/kit.js';
 import { lane, laneScale } from './kit/lane.js';
 import { overtakes } from './kit/log.js';
-import { currentUser, mountHeader } from './shell.js';
+import { currentUser, linkProfile, mountHeader } from './shell.js';
 
 // Board: the leaderboard is the status board. Black and yellow only, so status reads from icon, words and fill.
 const FRESH_MS = 3 * 60_000; // feed times are floored to the minute, so this is "the last two or three minutes"
@@ -33,7 +33,7 @@ function swap(el, id, ...kids) {
 
 const create = member(() => {
   const rank = h('span', { class: 'rank n' });
-  const name = h('strong', { class: 'name' });
+  const name = h('a', { class: 'name' });
   const you = h('span', { class: 'you', hidden: true }, 'you');
   const face = h('img', { class: 'face', alt: '', referrerpolicy: 'no-referrer', hidden: true, onload: () => (face.hidden = false), onerror: () => (face.hidden = true) });
   const now = h('span', { class: 'cell-now' });
@@ -49,6 +49,7 @@ const create = member(() => {
     update(r, li) {
       rank.textContent = r.rank;
       name.textContent = r.handle;
+      linkProfile(name, r);
       you.hidden = r.handle !== mine;
       if (r.picture && face.getAttribute('src') !== r.picture) face.src = r.picture;
       swap(now, r.live?.model ?? (r.live ? 'unknown' : 'idle'), h('b', {}, r.live ? (r.live.model ?? 'Unknown model') : 'Idle'), h('small', { class: 'n' }));

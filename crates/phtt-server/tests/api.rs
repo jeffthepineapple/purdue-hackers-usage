@@ -572,8 +572,8 @@ async fn leaderboard_lists_only_public_users_with_handles() {
     assert_eq!(
         board,
         json!({ "range": "7d", "by": "tokens", "entries": [
-            { "handle": "dave", "total": 71, "input": 70, "output": 1, "cache_read": 0, "cache_write": 0, "picture": "https://id.purduehackers.com/avatar/test.svg", "coding_s": 0, "commits": 0 },
-            { "handle": "alice", "total": 51, "input": 50, "output": 1, "cache_read": 0, "cache_write": 0, "picture": "https://id.purduehackers.com/avatar/test.svg", "coding_s": 0, "commits": 0 },
+            { "handle": "dave", "total": 71, "input": 70, "output": 1, "cache_read": 0, "cache_write": 0, "picture": "https://id.purduehackers.com/avatar/test.svg", "coding_s": 0, "commits": 0, "profile": null },
+            { "handle": "alice", "total": 51, "input": 50, "output": 1, "cache_read": 0, "cache_write": 0, "picture": "https://id.purduehackers.com/avatar/test.svg", "coding_s": 0, "commits": 0, "profile": null },
         ] })
     );
     let day = s

@@ -7,7 +7,7 @@ import { cacheHitRatio, hourLabel, localHours, streaks, weekOverWeek } from './i
 import { createStore } from './kit/kit.js';
 import { estimateCost, loadPrices } from './pricing.js';
 import { createProfile } from './profile.js';
-import { avatar, confirmDialog, currentUser, fillInstalls, mountHeader, replay, setText, toast } from './shell.js';
+import { avatar, confirmDialog, currentUser, fillInstalls, mountHeader, profileUrl, replay, setText, showProfileLink, toast } from './shell.js';
 import { renderBars, sortedByTotal } from './views.js';
 
 const RANGE_NAMES = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days', all: 'all time' };
@@ -762,6 +762,11 @@ function syncSave() {
 function fillProfileForm() {
   $('#set-public').checked = !!state.me.user.public;
   $('#set-handle').value = state.me.user.handle ?? '';
+  const { handle } = state.me.user;
+  $('#customize').hidden = !handle;
+  if (handle) $('#customize').href = `${profileUrl(handle)}#customize`;
+  $('#customize-help').textContent = handle ? 'Choose who can see it, then set your bio, color, sections and badges.' : 'Save a handle to get one.';
+  showProfileLink(state.me.user);
   syncSave();
 }
 
