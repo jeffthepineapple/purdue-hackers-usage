@@ -33,12 +33,14 @@
           <svg viewBox="0 0 3 3" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
           <span>Token Tracker</span>
         </a>
-        <a class="to" href="/" aria-current="page">Leaderboard</a>
-        <a class="to agy" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
-        <a class="to" href="/install">Install</a>
-        <a id="signin" class="btn" href="/auth/login" hidden>Sign in<span class="with-id"> with ID</span></a>
+        <nav class="links" aria-label="Main">
+          <a class="to" href="/" aria-current="page">Leaderboard</a>
+          <a class="to" href="/install">Install</a>
+          <a class="to agy" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
+        </nav>
+        <a id="signin" class="btn" href="/auth/login" hidden>Sign in<span class="with-id">&nbsp;with ID</span></a>
         <details id="who" class="account" hidden>
-          <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span></summary>
+          <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span><span id="who-label" class="who-label" aria-hidden="true"></span><svg class="chev" viewBox="0 0 10 6" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h2v2H0zM2 2h2v2H2zM4 4h2v2H4zM6 2h2v2H6zM8 0h2v2H8z"/></svg></summary>
           <div class="account-menu">
             <span id="who-name"></span>
             <a href="/me">Dashboard</a>
