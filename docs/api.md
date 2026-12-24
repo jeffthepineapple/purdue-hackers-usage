@@ -209,6 +209,20 @@ Fields of a section missing from `sections` are left out: `rank`, `totals`, `com
 
 `GET /api/public/activity` returns daily commit counts and coding seconds summed over users who are public with a handle, as `{ "github": { "since_ms": 0, "days": [...] }, "wakatime": { ... } }`.
 
+### Embeds (no auth)
+
+Any site can put these pages in an `iframe`. The builder at `/embed` writes the HTML. No other page can be framed.
+
+| Address | Shows | Options |
+| --- | --- | --- |
+| `/embed/leaderboard` | top members | `by=tokens\|commits\|coding`, `range=7d\|30d\|all`, `rows=3\|5\|10` |
+| `/embed/u/{handle}` | profile card | |
+| `/embed/u/{handle}?show=badges` | earned badges | |
+| `/embed/u/{handle}?show=calendar` | the past year | `data=tokens\|commits\|coding` |
+
+All of them take `frame=line|pixel|double|window|none`, `theme=dark|light` and `color` (the profile accents). The first value is the default, except `range`, which is `30d`, and `rows`, which is `5`. Unknown values fall back to the default.
+Embeds load data without the session, so they show a profile only while its visibility is `public`, and leave out hidden sections. A leaderboard embed refreshes once a minute.
+
 ## Storage (server, SQLite)
 
 ```sql

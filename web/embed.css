@@ -1,0 +1,28 @@
+/* The embed builder. Form controls come from user.css, frames from frames.css. */
+main h1 { padding-block: clamp(8px, 2vw, 24px) clamp(24px, 3vw, 40px); }
+.edit > .panel { transition: none; }
+.edit > *, .result > * { min-width: 0; }
+.panel > :is(fieldset, .field) { gap: 10px; }
+.panel .toggle { width: 100%; } .panel .toggle button { padding: 0 6px; min-height: 44px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.samples { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.samples label { position: relative; display: grid; grid-template-rows: 56px auto; justify-items: center; gap: 6px; padding-bottom: 8px; font-size: 14px; cursor: pointer; border: 1px solid transparent; }
+.samples label:has(:checked) { border-color: #fff; } .samples label:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+.samples input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.samples .framed { align-self: center; width: 34px; margin: 0; } .samples .inside { height: 30px; }
+.samples .framed[data-frame='none'] .inside { background: var(--muted); }
+.samples .framed[data-frame='window'] { border-top-width: 10px; }
+.result { display: grid; gap: 24px; }
+.stage { padding: clamp(12px, 3vw, 40px); background: var(--muted); }
+.stage iframe { display: block; width: 100%; height: 320px; margin-inline: auto; border: 0; color-scheme: light; }
+#hint { font-size: 17px; } #code .command + .fine { margin-top: 14px; }
+.panel-part { display: grid; gap: 28px; } .samples .inside { display: block; }
+
+/* docs under the builder */
+.docs { margin-top: 72px; padding-top: 32px; border-top: 1px solid var(--yellow); font-size: 17px; }
+.doc { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 10px 32px; padding-block: 24px; border-bottom: 1px solid var(--rule); } .doc:last-child { border-bottom: 0; }
+.doc > * { min-width: 0; } .doc h3 { font: 600 17px/1.45 var(--sans); } .doc p { max-width: 66ch; } .doc p + :is(p, dl) { margin-top: 12px; }
+.doc pre { margin: 0; padding: 16px; border: 1px solid var(--rule); font: 500 16px/1.45 var(--mono); overflow-x: auto; } .doc dt code, .doc p code { color: var(--yellow); overflow-wrap: anywhere; }
+.refs > div { display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 1fr); gap: 2px 24px; padding-block: 8px; } #refs > div { grid-template-columns: 80px minmax(0, 1fr); }
+.values { display: flex; flex-wrap: wrap; gap: 0 16px; } .values .is-default { font-weight: 700; }
+@media (max-width: 760px) { .doc { grid-template-columns: minmax(0, 1fr); } .refs:not(#refs) > div { grid-template-columns: minmax(0, 1fr); } }

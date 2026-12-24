@@ -330,7 +330,8 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const path = url.pathname;
   const scenario = scenarioOf(req);
-  const signedIn = scenario !== 'signed-out';
+  // Embeds send no cookie, and phtt-server treats them as a stranger.
+  const signedIn = scenario !== 'signed-out' && !/\/embed\/(u|leaderboard)/.test(req.headers.referer ?? '');
 
   if (req.method !== 'GET' && req.method !== 'HEAD' && !path.startsWith('/__dev') && req.headers['x-requested-with'] !== 'phtt') {
     return json(res, 403, { error: 'missing X-Requested-With: phtt' });
@@ -493,7 +494,7 @@ async function handle(req, res) {
     }
   }
 
-  const rel = path === '/' ? 'index.html' : path.startsWith('/u/') ? 'user.html' : path === '/me' || path === '/install' ? `${path.slice(1)}.html` : normalize(path).replace(/^([/\\])+/, '');
+  const rel = path === '/' ? 'index.html' : path.startsWith('/u/') ? 'user.html' : path.startsWith('/embed/') ? 'frame.html' : path === '/me' || path === '/install' || path === '/embed' ? `${path.slice(1)}.html` : normalize(path).replace(/^([/\\])+/, '');
   if (rel.includes('..') || rel.startsWith('dev-server')) return json(res, 404, { error: 'not found' });
   try {
     const data = await readFile(join(ROOT, rel));

@@ -18,7 +18,7 @@ function imports(entry, seen = new Set()) {
 
 // A module the page does not name is only found once its importer arrives, one round trip later.
 test('each page preloads exactly the modules its script imports', () => {
-  for (const page of ['index', 'me', 'install', 'user']) {
+  for (const page of ['index', 'me', 'install', 'user', 'embed', 'frame']) {
     const html = read(`${page}.html`);
     const entry = html.match(/<script type="module" src="\/?([^"]+)"/)[1];
     const named = [...html.matchAll(/<link rel="modulepreload" href="\/?([^"]+)"/g)].map((m) => m[1]);

@@ -147,7 +147,7 @@ function page(p) {
 function owned(p, open) {
   const label = h('p', { id: 'seen-by' });
   const button = h('button', { class: 'btn', type: 'button', 'aria-controls': 'customize', onclick: () => show(true) }, 'Customize');
-  const bar = h('div', { class: 'owner' }, label, button);
+  const bar = h('div', { class: 'owner' }, label, h('div', { class: 'owner-do' }, h('a', { class: 'btn', href: '/embed' }, 'Embed'), button));
   const body = h('div', { class: 'edit' });
   const draw = (draft, part) => {
     const next = page(asSeen(p, draft));

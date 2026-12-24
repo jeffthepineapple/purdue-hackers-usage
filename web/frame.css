@@ -1,0 +1,32 @@
+/* The page inside an embed. Heights do not depend on the width, so a fixed iframe height fits phones too. */
+:root:root { background: transparent; color-scheme: normal; } /* a different scheme than the iframe's would paint the corners */
+body { min-height: 0; display: flow-root; background: transparent; }
+#frame { display: block; --primary: var(--yellow); }
+#frame a { color: inherit; text-decoration: none; }
+@media (hover: hover) { #frame a:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.title-bar { display: none; } [data-frame='window'] > .title-bar { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; background: var(--yellow); color: #000; font: 600 15px var(--mono); }
+.title-bar i { width: 10px; height: 10px; border: 2px solid #000; } .title-bar span { margin-right: auto; }
+.inside { display: grid; gap: 18px; padding: 20px; min-height: 120px; align-content: start; } .inside > * { min-width: 0; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+h1 { font-size: 30px; line-height: 1.1; } h1, .by-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.by-line { margin-top: 2px; }
+.end { font-size: 13px; }
+
+.person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; }
+.avatar { display: grid; place-items: center; width: 64px; height: 64px; background: var(--yellow); color: #000; font: 400 42px/1 var(--pixel); } .avatar img { width: 100%; height: 100%; object-fit: cover; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-block: 14px; border-block: 1px solid var(--rule); }
+.stats dd { font: 700 24px/1.2 var(--mono); letter-spacing: -0.03em; }
+.icons { display: grid; grid-template-columns: repeat(8, minmax(0, 40px)); gap: 10px; height: 44px; align-items: center; }
+.tile, .tile:active { cursor: default; transform: none; } .icons .tile { width: 100%; height: auto; aspect-ratio: 1; } .icons .tile .icon { width: 64%; height: 64%; }
+.named { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.named li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 12px; height: 46px; line-height: 1.2; } .named .n { font-size: 14px; }
+@media (max-width: 400px) { .named .n { display: none; } }
+
+.rows { display: grid; grid-auto-rows: 44px; align-content: start; }
+.rows li { display: grid; grid-template-columns: 22px 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0 10px; border-bottom: 1px solid var(--rule); font-size: 17px; }
+.rows .avatar { width: 28px; height: 28px; font-size: 20px; }
+.rows li > :last-child { font: 700 17px var(--mono); }
+.rows li:first-child { background: var(--yellow); color: #000; border-color: var(--yellow); } .rows li:first-child .avatar { box-shadow: 0 0 0 1px #000; }
+.rows[data-rows='3'] { min-height: 132px; } .rows[data-rows='5'] { min-height: 220px; } .rows[data-rows='10'] { min-height: 440px; }
+
+.heat-scroll { padding: 0; scrollbar-width: none; } .heat-frame { --cell: 11px; } .heat-months, .heat-grid, .heat-days { gap: 2px; } .cell.hot { outline: 0; }

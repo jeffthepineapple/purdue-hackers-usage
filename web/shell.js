@@ -131,7 +131,7 @@ function myLinks(user) {
   $('#logout').before(...(own
     ? [link(`${own}#customize`, 'Customize profile')]
     : [link('/me#settings', 'Set up your profile')]),
-  link('/me#devices', 'Devices'), link('/me#settings', 'Settings'));
+  link('/embed', 'Embed on your site'), link('/me#devices', 'Devices'), link('/me#settings', 'Settings'));
 }
 
 /** Shows who is signed in, and keeps it for the next page load so the header does not jump. */

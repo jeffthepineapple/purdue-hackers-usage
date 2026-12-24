@@ -914,6 +914,44 @@ async fn client_metadata_satisfies_id_rules() {
 }
 
 #[tokio::test]
+async fn only_the_embed_page_can_be_framed() {
+    let s = TestServer::start().await;
+    let get = |path: &'static str, tag: Option<String>| {
+        let mut req = s.req(Method::GET, path);
+        if let Some(tag) = tag {
+            req = req.header("if-none-match", tag);
+        }
+        async move { req.send().await.unwrap() }
+    };
+    for path in ["/embed/leaderboard", "/embed/u/ada?show=badges"] {
+        let page = get(path, None).await;
+        let tag = page.headers()["etag"].to_str().unwrap().to_owned();
+        let again = get(path, Some(tag)).await;
+        assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+        for res in [&page, &again] {
+            assert!(res.headers().get("x-frame-options").is_none(), "{path}");
+            let csp = res.headers()["content-security-policy"].to_str().unwrap();
+            assert!(!csp.contains("frame-ancestors") && csp.contains("script-src 'self'"));
+        }
+        assert!(page.text().await.unwrap().contains("id=\"frame\""));
+    }
+    for path in [
+        "/",
+        "/me",
+        "/embed",
+        "/u/ada",
+        "/embedded",
+        "/api/leaderboard",
+        "/api/nope",
+    ] {
+        let res = get(path, None).await;
+        assert_eq!(res.headers()["x-frame-options"], "DENY", "{path}");
+        let csp = res.headers()["content-security-policy"].to_str().unwrap();
+        assert!(csp.contains("frame-ancestors 'none'"), "{path}");
+    }
+}
+
+#[tokio::test]
 async fn pages_carry_security_headers_and_api_404s_are_json() {
     let s = TestServer::start().await;
     let page = s.req(Method::GET, "/").send().await.unwrap();

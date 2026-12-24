@@ -1,0 +1,9 @@
+/* The frames an embed can wear. The builder's samples use them too. `.inside` holds the content. */
+.framed { --steps: polygon(0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
+  100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px)); }
+.framed > .inside { background: var(--bg); }
+.framed:is([data-frame='line'], [data-frame='window']) { border: 2px solid var(--yellow); }
+/* one stepped shape inside another leaves a stepped line between them */
+.framed[data-frame='pixel'] { padding: 4px; background: var(--yellow); clip-path: var(--steps); } .framed[data-frame='pixel'] > .inside { clip-path: var(--steps); }
+/* the same double frame a top level badge has */
+.framed[data-frame='double'] { margin: 14px; border: 2px solid var(--fg); box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--yellow), 0 0 8px 6px var(--yellow); }

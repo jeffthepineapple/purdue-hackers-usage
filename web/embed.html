@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Embed on your site | Token Tracker for Purdue Hackers (Unofficial)</title>
+  <meta name="description" content="Put the leaderboard, a profile, badges or an activity calendar on your own site. Pick a frame and copy the HTML.">
+  <link rel="canonical" href="https://tokens.phack.sh/embed">
+  <link rel="icon" href="/glider.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/PixelHackers.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/kit/kit.css">
+  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/user.css">
+  <link rel="stylesheet" href="/frames.css">
+  <link rel="stylesheet" href="/embed.css">
+  <script type="module" src="/embed.js"></script>
+  <link rel="modulepreload" href="/api.js">
+  <link rel="modulepreload" href="/dom.js">
+  <link rel="modulepreload" href="/embeds.js">
+  <link rel="modulepreload" href="/format.js">
+  <link rel="modulepreload" href="/chart.js">
+  <link rel="modulepreload" href="/heatmap.js">
+  <link rel="modulepreload" href="/insights.js">
+  <link rel="modulepreload" href="/kit/icons.js">
+  <link rel="modulepreload" href="/kit/kit.js">
+  <link rel="modulepreload" href="/kit/log.js">
+  <link rel="modulepreload" href="/shell.js">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="nav">
+      <div class="wrap">
+        <a class="home" href="/" aria-label="Token Tracker for Purdue Hackers, unofficial">
+          <svg viewBox="0 0 3 3" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M1 0h1v2H1zM2 1h1v2H2zM0 2h1v1H0z"/></svg>
+          <span>Token Tracker</span>
+        </a>
+        <nav class="links" aria-label="Main">
+          <a class="to" href="/">Leaderboard</a>
+          <a class="to" href="/install">Install</a>
+          <a class="to agy" href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">AGY usage</a>
+        </nav>
+        <a id="signin" class="btn" href="/auth/login" hidden>Sign in<span class="with-id">&nbsp;with ID</span></a>
+        <details id="who" class="account" hidden>
+          <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span><span id="who-label" class="who-label" aria-hidden="true"></span><svg class="chev" viewBox="0 0 10 6" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h2v2H0zM2 2h2v2H2zM4 4h2v2H4zM6 2h2v2H6zM8 0h2v2H8z"/></svg></summary>
+          <div class="account-menu">
+            <span id="who-name"></span>
+            <button id="logout" type="button">Sign out</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <h1>Embed on your site</h1>
+    <div class="edit open">
+      <form id="options" class="panel"></form>
+      <div class="result">
+        <div class="stage"><iframe id="preview" title="Preview of the embed"></iframe></div>
+        <p id="hint" role="status" hidden></p>
+        <div id="code"></div>
+      </div>
+    </div>
+
+    <section id="docs" class="docs" aria-labelledby="docs-h">
+      <h2 id="docs-h">Docs</h2>
+      <div class="doc">
+        <h3>Add it to a page</h3>
+        <div>
+          <p>Copy the HTML above and paste it where the embed should go. It works on any site that lets you add an <code>iframe</code>. GitHub READMEs remove iframes, so it will not show there.</p>
+          <p>If your site sends a Content Security Policy, add <code data-origin>https://tokens.phack.sh</code> to <code>frame-src</code>.</p>
+        </div>
+      </div>
+      <div class="doc">
+        <h3>React</h3>
+        <pre tabindex="0"><code id="react"></code></pre>
+      </div>
+      <div class="doc">
+        <h3>Addresses</h3>
+        <dl class="refs">
+          <div><dt><code>/embed/leaderboard</code></dt><dd>Top members</dd></div>
+          <div><dt><code>/embed/u/ada</code></dt><dd>Profile card for ada</dd></div>
+          <div><dt><code>/embed/u/ada?show=badges</code></dt><dd>Earned badges</dd></div>
+          <div><dt><code>/embed/u/ada?show=calendar</code></dt><dd>Activity over the past year</dd></div>
+        </dl>
+      </div>
+      <div class="doc">
+        <h3>Options</h3>
+        <div>
+          <p>Add these to the address, like <code>?frame=pixel&amp;color=teal</code>. Anything left out uses the default.</p>
+          <dl id="refs" class="refs"></dl>
+        </div>
+      </div>
+      <div class="doc">
+        <h3>Size</h3>
+        <p>Change <code>width</code> to fit your layout. On a narrow screen the embed shrinks and the height stays right. Use the builder to get the height for your options. A new badge can add a row to the badges embed, so copy the HTML again if it starts to scroll.</p>
+      </div>
+      <div class="doc">
+        <h3>Privacy</h3>
+        <p>An embed never uses a visitor's sign-in. A profile shows only while it is visible to everyone, without the sections its owner hides. Leaderboards list opted-in members and refresh every minute.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Unofficial side project, not affiliated with or endorsed by Purdue Hackers. <a href="https://github.com/jeffthepineapple/purdue-hackers-usage">Open source</a>, <a href="https://github.com/jeffthepineapple/purdue-hackers-usage/blob/main/docs/api.md">API contract</a>. Using Antigravity? See the separate <a href="https://jeffthepineapple.github.io/purdue-hackers-antigravity-usage/" rel="noopener">Antigravity usage tracker</a>. Icons: <a href="https://pixeliconlibrary.com">HackerNoon Pixel Icon Library</a>, CC BY 4.0.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

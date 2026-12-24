@@ -13,9 +13,27 @@ mod embedded {
     include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 }
 
-const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://id.purduehackers.com https://*.public.blob.vercel-storage.com; \
-    connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; \
-    frame-ancestors 'none'";
+macro_rules! csp {
+    ($more:literal) => {
+        concat!(
+            "default-src 'self'; script-src 'self'; style-src 'self'; ",
+            "img-src 'self' data: https://id.purduehackers.com https://*.public.blob.vercel-storage.com; ",
+            "connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
+            $more
+        )
+    };
+}
+const CSP: &str = csp!("; frame-ancestors 'none'");
+/// Without `frame-ancestors`, any page may frame it, a local file included.
+const EMBED_CSP: &str = csp!("");
+
+/// The page behind `/embed/...`. It reads public data without the session and has nothing to press
+/// but links, so framing it cannot trick a signed-in member into anything.
+const EMBED_PAGE: &str = "frame.html";
+
+/// Marks a response that other sites may frame.
+#[derive(Clone)]
+struct Framable;
 
 const PLACEHOLDER: &[u8] = b"<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
 <title>Purdue Hackers Usage</title></head><body><h1>Purdue Hackers Usage</h1>\
@@ -88,6 +106,7 @@ pub async fn fallback(method: Method, uri: Uri, headers: HeaderMap) -> Response 
     // `/u/ada` is one page for every member. It reads the handle from its own address.
     let page = match path.strip_prefix("u/") {
         Some(_) => "user.html".to_owned(),
+        None if path.starts_with("embed/") => EMBED_PAGE.to_owned(),
         None => format!("{path}.html"),
     };
     let file = asset(path)
@@ -108,19 +127,28 @@ pub async fn fallback(method: Method, uri: Uri, headers: HeaderMap) -> Response 
         return ApiError::not_found().into_response();
     };
     let caching = [(CACHE_CONTROL, cache_control(name)), (ETAG, tag)];
-    if has_current_copy(&headers, tag) {
-        return (StatusCode::NOT_MODIFIED, caching).into_response();
+    let mut res = if has_current_copy(&headers, tag) {
+        (StatusCode::NOT_MODIFIED, caching).into_response()
+    } else {
+        (caching, [(CONTENT_TYPE, content_type(name))], bytes).into_response()
+    };
+    if name == EMBED_PAGE {
+        res.extensions_mut().insert(Framable);
     }
-    (caching, [(CONTENT_TYPE, content_type(name))], bytes).into_response()
+    res
 }
 
-/// Applied to every response. CORS is never enabled, so browsers keep the API same-origin.
+/// Applied to every response. Only the embed page may be framed. CORS is never enabled, so browsers keep the API same-origin.
 pub async fn security_headers(mut res: Response) -> Response {
+    let framable = res.extensions().get::<Framable>().is_some();
     let h = res.headers_mut();
     h.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    h.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
+    if !framable {
+        h.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    }
+    let csp = if framable { EMBED_CSP } else { CSP };
+    h.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(csp));
     res
 }
 
