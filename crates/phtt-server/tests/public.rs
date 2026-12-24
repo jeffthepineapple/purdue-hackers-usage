@@ -546,3 +546,22 @@ async fn hidden_profile_sections_never_leave_the_server() {
     assert_eq!(mine["visibility"], "public");
     assert_eq!(mine["mine"], true);
 }
+
+#[tokio::test]
+async fn unchanged_files_are_not_sent_twice() {
+    let s = TestServer::start().await;
+    let first = s.req(Method::GET, "/site.css").send().await.unwrap();
+    assert_eq!(first.headers()["cache-control"], "no-cache");
+    let tag = first.headers()["etag"].clone();
+    let again = s
+        .req(Method::GET, "/site.css")
+        .header("if-none-match", &tag);
+    let again = again.send().await.unwrap();
+    assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(again.headers()["etag"], tag);
+    assert!(again.bytes().await.unwrap().is_empty());
+    let other = s
+        .req(Method::GET, "/home.css")
+        .header("if-none-match", &tag);
+    assert_eq!(other.send().await.unwrap().status(), StatusCode::OK);
+}

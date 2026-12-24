@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { badgeIcon, collection, family } from './badges.js';
-import { h, icon } from './kit/kit.js';
+import { h, icon, reduced } from './kit/kit.js';
 import { move, withScheme } from './look.js';
 
 export const VISIBILITY = {
@@ -8,7 +8,8 @@ export const VISIBILITY = {
   members: { label: 'Signed-in members', hint: 'Anyone signed in with Purdue Hackers ID.', seen: 'Signed-in members can see this page.' },
   private: { label: 'Only me', hint: 'Your name on the leaderboard will not link here.', seen: 'Only you can see this page.' },
 };
-export const SECTIONS = { stats: 'Stats', badges: 'Badges', year: 'Past year', models: 'Top models', agents: 'Agents' };
+// Badges sit under the bio, so they are a switch and not part of the order.
+export const SECTIONS = { stats: 'Stats', year: 'Past year', models: 'Top models', agents: 'Agents' };
 const ACCENTS = ['yellow', 'orange', 'pink', 'periwinkle', 'blue', 'teal', 'lime'];
 const MAX_PINS = 4;
 
@@ -19,8 +20,9 @@ const pick = (input, ...kids) => h('label', { class: 'pick' }, input, ...kids);
 export function editor(p, { onChange, onSaved, onCancel }) {
   const draft = { visibility: p.visibility, bio: p.bio, link: p.link, accent: p.accent, sections: [...p.sections], pins: [...p.pins] };
   // Hidden sections keep a place in the list so they can be moved before being shown.
-  let order = [...p.sections, ...Object.keys(SECTIONS).filter((id) => !p.sections.includes(id))];
+  let order = [...p.sections.filter((id) => id in SECTIONS), ...Object.keys(SECTIONS).filter((id) => !p.sections.includes(id))];
   const hidden = new Set(order.filter((id) => !p.sections.includes(id)));
+  let badges = p.sections.includes('badges');
   const change = (part) => onChange(draft, part);
 
   const who = Object.entries(VISIBILITY).map(([id, v]) => pick(
@@ -39,15 +41,27 @@ export function editor(p, { onChange, onSaved, onCancel }) {
 
   const list = h('ul', { class: 'order' });
   function sync() {
-    draft.sections = order.filter((id) => !hidden.has(id));
-    pinSet.hidden = hidden.has('badges');
+    draft.sections = [...(badges ? ['badges'] : []), ...order.filter((id) => !hidden.has(id))];
+    pins.hidden = !badges;
     change();
+  }
+  /** Rows slide to their new places after a move, starting from wherever they are on screen. */
+  function slide(from, before) {
+    if (reduced.matches) return;
+    from.forEach((id, i) => {
+      const row = list.children[order.indexOf(id)];
+      const dy = before[i] - row.getBoundingClientRect().top;
+      if (dy) row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
+    });
   }
   function drawOrder() {
     list.replaceChildren(...order.map((id, i) => {
       const step = (by, name, off) => h('button', { class: `icon-btn ${name}`, type: 'button', disabled: off, 'aria-label': `Move ${SECTIONS[id]} ${name}`, onclick: () => {
+        const from = order;
+        const before = [...list.children].map((li) => li.getBoundingClientRect().top);
         order = move(order, id, by);
         drawOrder();
+        slide(from, before);
         const row = list.children[order.indexOf(id)];
         (row.querySelector(`.${name}:not(:disabled)`) ?? row.querySelector('button:not(:disabled)')).focus();
         sync();
@@ -67,8 +81,11 @@ export function editor(p, { onChange, onSaved, onCancel }) {
   } }));
   const cap = () => { for (const box of boxes) box.disabled = !box.checked && draft.pins.length >= MAX_PINS; };
   cap();
-  const pinSet = h('fieldset', { hidden: hidden.has('badges') }, h('legend', {}, `Pinned badges, up to ${MAX_PINS}`),
-    earned.length ? h('div', {}, earned.map((b, i) => h('div', { 'data-family': b.family }, pick(boxes[i], badgeIcon(b), b.title)))) : h('p', { class: 'fine' }, 'Badges you earn can be pinned under your bio.'));
+  const pins = h('div', { hidden: !badges }, earned.length
+    ? [h('p', { class: 'fine' }, `Check up to ${MAX_PINS} to show first.`), earned.map((b, i) => h('div', { 'data-family': b.family }, pick(boxes[i], badgeIcon(b), b.title)))]
+    : h('p', { class: 'fine' }, 'Badges you earn show up here.'));
+  const badgeSet = h('fieldset', {}, h('legend', {}, 'Badges'),
+    pick(h('input', { type: 'checkbox', checked: badges, onchange: (e) => { badges = e.target.checked; sync(); } }), 'Show under my bio'), pins);
   drawOrder();
 
   const error = h('p', { class: 'error', role: 'alert', hidden: true });
@@ -94,6 +111,6 @@ export function editor(p, { onChange, onSaved, onCancel }) {
     field('link', 'Portfolio link', link),
     h('fieldset', {}, h('legend', {}, 'Color'), h('div', { class: 'swatches' }, colors)),
     h('fieldset', {}, h('legend', {}, 'Sections'), h('p', { class: 'fine' }, 'Hidden sections are not sent to anyone else.'), list),
-    pinSet, error,
+    badgeSet, error,
     h('div', { class: 'panel-end' }, save, h('button', { class: 'btn', type: 'button', onclick: onCancel }, 'Cancel')));
 }

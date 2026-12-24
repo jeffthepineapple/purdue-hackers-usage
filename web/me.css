@@ -9,7 +9,7 @@
 .tab[aria-selected='true'] { background: var(--yellow); color: #000; font-weight: 600; } .tab[aria-selected='true']:focus-visible { outline-offset: -4px; outline-color: #000; }
 
 .content { min-width: 0; }
-.tab-panel, .stack { display: grid; gap: 64px; } .tab-panel > *, .stack > * { min-width: 0; } .stack { gap: 48px; }
+.tab-panel, .tucked { display: grid; gap: 64px; } .tab-panel > *, .tucked > * { min-width: 0; } .tucked { gap: 48px; padding-block: 16px 32px; } .folds { display: grid; gap: 4px; justify-items: start; } .folds > details { width: 100%; min-width: 0; }
 .tab-panel:focus-visible { outline-offset: 12px; }
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; min-height: 44px; margin-bottom: 16px; }
 .panel-head h2:focus { outline: none; }
@@ -23,6 +23,19 @@
 /* three plain numbers: used on the overview and in stats */
 .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; }
 .figures .v { display: block; margin-top: 8px; font: 700 clamp(28px, 3vw, 40px)/1 var(--mono); letter-spacing: -0.03em; } .figures .sub { display: block; margin-top: 8px; font-size: 15px; } .figures .sub:empty { display: none; }
+
+/* setup checklist: one framed list, one open step */
+.setup { border: 1px solid var(--yellow); } .setup > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; min-height: 72px; padding: 12px 20px; }
+.setup > summary h2 { margin-right: auto; } .progress { display: flex; align-items: center; gap: 14px; } .pips { display: flex; gap: 4px; } .pips i { width: 14px; height: 14px; background: var(--muted); } .pips .on { background: var(--yellow); }
+.steps { padding: 0 20px; } .step { border-top: 1px solid var(--rule); }
+.step > summary { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 60px; padding-block: 12px; }
+.what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-size: 18px; } .what b { font-weight: 600; } .what .note { font-size: 15px; }
+.box { width: 22px; height: 22px; border: 1px solid #fff; transition: background-color 160ms var(--ease), border-color 160ms var(--ease); } .done .box { background: var(--yellow); border-color: var(--yellow); box-shadow: inset 0 0 0 5px #000; }
+.done .what b { font-weight: 400; }
+.step > .x { display: grid; gap: 16px; max-width: 640px; padding: 4px 0 28px 38px; font-size: 16px; } .step ol { display: grid; gap: 8px; padding-left: 20px; list-style: decimal; }
+.setup-end { display: flex; justify-content: flex-end; padding: 16px 20px; border-top: 1px solid var(--rule); }
+#setup:not([hidden]) ~ #you .join { display: none; } /* the checklist already asks */
+@media (max-width: 640px) { .setup > summary { padding: 12px 16px; } .setup > summary .sign { position: absolute; right: 16px; top: 22px; } .setup > summary { position: relative; } .setup > summary h2 { width: 100%; padding-right: 32px; } .steps { padding: 0 16px; } .step > .x { padding-left: 0; } .setup-end { padding: 16px; } }
 
 /* overview */
 .hero { padding-top: 14px; }
@@ -81,13 +94,9 @@ input[type='text']:focus-visible { outline: 2px solid var(--yellow); outline-off
 .linked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; } .linked a { font: 400 32px/1.1 var(--pixel); overflow-wrap: anywhere; } .linked .fine { margin-top: 6px; }
 .howto ol { list-style: decimal; padding-left: 22px; display: grid; gap: 12px; margin-block: 8px 16px; } .howto code { overflow-wrap: anywhere; }
 
-/* dialog and tour */
+/* dialog */
 dialog { width: min(480px, calc(100vw - 32px)); padding: 28px; background: #000; color: #fff; border: 1px solid var(--yellow); } dialog::backdrop { background: rgb(0 0 0 / 0.8); }
 dialog form { display: grid; gap: 18px; } .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.tour { position: fixed; z-index: 40; right: 16px; bottom: 16px; display: grid; gap: 12px; width: min(400px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; padding: 20px; background: var(--yellow); color: #000; }
-.tour-count, .tour-status { font: 500 15px var(--mono); } .tour-status:empty { display: none; } .tour-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.tour .btn { background: transparent; border-color: #000; color: #000; } .tour .btn.primary { background: #000; color: #fff; } .tour :focus-visible { outline-color: #000; }
-.tour-target { outline: 2px solid var(--yellow); outline-offset: 16px; scroll-margin: 40px 0 40vh; } body.touring main { padding-bottom: 45vh; }
 
 @media (max-width: 960px) {
   .dash { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 0; } .rail { position: relative; top: 0; gap: 20px; }
@@ -98,7 +107,7 @@ dialog form { display: grid; gap: 18px; } .actions { display: flex; flex-wrap: w
 @media (max-width: 640px) {
   .tab-panel { gap: 52px; } .hero-top { flex-direction: column; align-items: start; gap: 24px; } .break { grid-template-columns: minmax(0, 1fr); }
   .figures { gap: 24px 16px; } .figures .v { font-size: 25px; } .figures .sub { font-size: 14px; line-height: 1.3; } .parts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .hero .lane { height: 64px; }
-  .toggle.seg { width: 100%; } .toggle.seg button { padding: 0 4px; } .tour-target { outline-offset: 6px; }
+  .toggle.seg { width: 100%; } .toggle.seg button { padding: 0 4px; }
 }
 @media (max-width: 420px) { #insights { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .flash, .menu { animation: none; } .switch input::before { transition: none; } }

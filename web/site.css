@@ -9,10 +9,12 @@ main:focus { outline: none; }
 .toggle button[aria-pressed='true'] { color: #000; } .toggle::before { background: var(--yellow); }
 /* header account and buttons */
 [hidden] { display: none !important; }
+/* members get Dashboard and Profile here instead; the footer still links the AGY tracker */
+.links:has([data-mine]) .agy { display: none; }
 /* top bar: full-height cells, and the page you are on is a solid yellow block */
 .nav > div { gap: 0; } .nav .home { flex: none; } .nav .home { min-height: 64px; }
 .links { display: flex; }
-.nav .to, .account > summary { display: flex; align-items: center; min-height: 64px; padding: 0 20px; transition: background-color 120ms var(--ease); }
+.nav .to, .account > summary { display: flex; align-items: center; min-height: 64px; padding: 0 20px; transition: background-color 120ms var(--ease), transform 120ms var(--ease); }
 .nav .to { text-decoration: none; }
 @media (hover: hover) { .nav .to:hover, .account > summary:hover { background: var(--muted); text-decoration: none; } }
 .nav .to[aria-current='page'], .account > summary[aria-current='page'], .account[open] > summary { background: var(--yellow); color: #000; }
@@ -27,12 +29,12 @@ main:focus { outline: none; }
 .account-menu { position: absolute; right: 0; top: 100%; z-index: 10; display: grid; min-width: max(200px, 100%); padding: 6px; background: #000; border: 2px solid var(--yellow); transform-origin: top right; animation: account 160ms var(--ease); } @keyframes account { from { opacity: 0; transform: translateY(-6px); } }
 .account-menu > * { display: flex; align-items: center; min-height: 44px; padding: 0 12px; background: none; border: 0; text-align: left; cursor: pointer; overflow-wrap: anywhere; } #who-name { cursor: default; border-bottom: 1px solid var(--rule); }
 @media (hover: hover) { .account-menu a:hover, .account-menu button:hover { background: var(--yellow); color: #000; } }
-.toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; padding: 12px 16px; background: var(--yellow); color: #000; transform: translateX(-50%); opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease); } .toast.show { opacity: 1; }
+.toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; padding: 12px 16px; background: var(--yellow); color: #000; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: opacity 200ms var(--ease), transform 200ms var(--ease); } .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 .account-menu a[aria-current='page'] { font-weight: 600; }
 @media (max-width: 700px) { .agy, .who-label { display: none !important; } .nav .to { padding: 0 14px; } .account > summary { padding: 0 10px; gap: 8px; } }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; white-space: pre; min-height: 44px; padding: 0 16px; font: 600 15px var(--sans); letter-spacing: -0.02em; white-space: nowrap; color: #fff; background: #000; border: 1px solid #fff; text-decoration: none; cursor: pointer; transition: transform 100ms var(--ease); }
+.btn { display: inline-flex; align-items: center; justify-content: center; white-space: pre; min-height: 44px; padding: 0 16px; font: 600 15px var(--sans); letter-spacing: -0.02em; white-space: nowrap; color: #fff; background: #000; border: 1px solid #fff; text-decoration: none; cursor: pointer; transition: transform 100ms var(--ease), background-color 120ms var(--ease), color 120ms var(--ease); }
 @media (hover: hover) { .btn:not(:disabled):hover { background: #fff; color: #000; } }
 .btn.primary, .nav .btn { background: var(--yellow); border-color: var(--yellow); color: #000; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; } .btn:disabled:active { transform: none; }
@@ -50,3 +52,22 @@ main a:not(.btn), .notes a { color: inherit; text-underline-offset: 3px; }
 @media (max-width: 460px) { .with-id { display: none; } }
 @media (max-width: 380px) { .nav .btn { padding-inline: 10px; margin-left: 6px; } .nav .to { padding: 0 9px; font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { .account-menu { animation: none; } .chev { transition: none; } }
+/* narrow: the links take their own row, so every page stays one tap away */
+@media (max-width: 900px) {
+  .nav > div { flex-wrap: wrap; } .nav .links { order: 1; flex: 1 0 100%; border-top: 1px solid var(--border); }
+  .nav .to { flex: 1; justify-content: center; min-height: 48px; padding: 0 4px; }
+}
+@media (max-width: 380px) { .nav .to { padding: 0 2px; font-size: 14px; } }
+
+/* microinteractions: every press answers, a copy confirms itself, opened sections drop in. */
+.toggle button, .tab { transition: transform 120ms var(--ease); }
+:is(.nav .to, .account > summary, .toggle button, .tab):active { transform: scale(0.97); }
+.btn.done, .btn.done:not(:disabled):hover { background: var(--yellow); border-color: var(--yellow); color: #000; }
+.word { transition: transform 160ms var(--ease), opacity 160ms var(--ease); }
+@starting-style { .word { opacity: 0; transform: translateY(60%); } }
+.fold[open] > :not(summary) { animation: open 200ms var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.nav .to, .account > summary, .toggle button, .tab):active { transform: none; } .toast, .toast.show { transform: translate(-50%, 0); }
+  @starting-style { .word { transform: none; } }
+  .fold[open] > :not(summary) { animation: none; }
+}

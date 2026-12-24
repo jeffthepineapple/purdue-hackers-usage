@@ -3,6 +3,7 @@ import { badgeIcon, collection, family } from './badges.js';
 import { $ } from './dom.js';
 import { agentName } from './format.js';
 import { heatReadout, renderHeatmap } from './heatmap.js';
+import { burst } from './kit/action.js';
 import { compact, duration, exact, h, icon, plural, toggle } from './kit/kit.js';
 import { editor, VISIBILITY } from './customize.js';
 import { asSeen } from './look.js';
@@ -14,9 +15,53 @@ const handle = decode(location.pathname.replace(/^\/u\//, '').replace(/\/$/, '')
 const MONTH = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const total = (t) => t.input + t.output + t.cache_read + t.cache_write;
 
+/** One badge up close: every level's own icon over its progress, and what comes next. */
+function badgeCard(b) {
+  const steps = b.steps.map((s, i) => {
+    const pip = h('i', {});
+    pip.style.setProperty('--w', `${s.progress * 100}%`);
+    return h('li', { class: s.won ? 'won' : null, 'data-level': i === b.max - 1 ? 4 : i + 1, title: s.goal }, h('span', { class: 'mini' }, badgeIcon(s)), pip,
+      h('span', { class: 'sr' }, `${s.goal}: ${s.won ? 'earned' : 'not earned yet'}`));
+  });
+  return h('div', { class: 'badge-card', id: 'badge-card', 'data-family': b.family },
+    h('h2', {}, b.title), h('p', { class: 'n' }, b.earned ? `Level ${b.level} of ${b.max}` : 'Not earned yet'),
+    h('ol', { class: 'steps' }, steps),
+    h('p', {}, b.maxed ? 'Top level reached' : `${b.earned ? 'Next: ' : ''}${b.goal}`, b.have && h('span', { class: 'n' }, b.have)));
+}
+
+let closeCard = () => {};
+document.addEventListener('click', (e) => !e.target.closest('.badge-row') && closeCard());
+document.addEventListener('keydown', (e) => e.key === 'Escape' && closeCard(true));
+
+/** Badges as a row of small icons. Pinned ones lead, then the highest levels. Only you see the ones you have yet to earn. */
+function badges(p) {
+  const all = collection(p.badges ?? []).filter((b) => b.earned || p.mine);
+  if (!all.length) return null;
+  const pins = (p.pins ?? []).map(family);
+  const place = (b) => (b.earned && pins.includes(b.family) ? pins.indexOf(b.family) : pins.length + 1 - b.level / b.max);
+  const row = h('div', { class: 'badge-row' });
+  const open = (b, button) => {
+    const same = button.getAttribute('aria-expanded') === 'true';
+    closeCard();
+    if (same) return;
+    const card = badgeCard(b);
+    button.setAttribute('aria-expanded', 'true');
+    row.append(card);
+    closeCard = (refocus) => {
+      closeCard = () => {};
+      card.remove();
+      button.setAttribute('aria-expanded', 'false');
+      if (refocus) button.focus();
+    };
+  };
+  row.append(h('ul', { 'aria-label': 'Badges' }, all.sort((a, b) => place(a) - place(b)).map((b) =>
+    h('li', { class: b.earned ? 'earned' : 'locked', 'data-family': b.family, 'data-level': b.frame },
+      h('button', { class: 'tile', type: 'button', title: b.title, 'aria-expanded': 'false', 'aria-controls': 'badge-card',
+        'aria-label': `${b.title}, ${b.earned ? `level ${b.level} of ${b.max}` : 'not earned yet'}`, onclick: (e) => open(b, e.currentTarget) }, badgeIcon(b))))));
+  return row;
+}
+
 function identity(p) {
-  const earned = collection(p.badges ?? []).filter((b) => b.earned);
-  const pins = [...new Set((p.pins ?? []).map(family))].map((f) => earned.find((b) => b.family === f)).filter(Boolean);
   const facts = [p.rank && `#${p.rank} in the last 30 days`, p.joined_ms && `Joined ${MONTH.format(p.joined_ms)}`].filter(Boolean).join('. ');
   const web = /^https?:\/\//.test(p.link);
   return h('header', { class: 'who' },
@@ -27,7 +72,7 @@ function identity(p) {
       p.bio && h('p', { class: 'bio' }, p.bio),
       h('p', { class: 'links-row' },
         web && h('a', { href: p.link, target: '_blank', rel: 'noopener nofollow ugc' }, p.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))),
-      pins.length > 0 && h('ul', { class: 'pins', 'aria-label': 'Pinned badges' }, pins.map((b) => h('li', { title: b.goal, 'data-family': b.family }, badgeIcon(b), b.title)))));
+      badges(p)));
 }
 
 const figure = (label, value, sub, title) => h('div', {}, h('dt', {}, label), h('dd', {}, h('span', { class: 'v', title }, value), sub && h('span', { class: 'sub' }, sub)));
@@ -40,31 +85,6 @@ function figures(p) {
     figure('Active days', exact(p.active_days), `${compact(p.totals.requests)} requests`),
     p.commits > 0 && figure('Commits', exact(p.commits)),
     p.coding_s > 0 && figure('Coding time', p.coding_s >= 36_000 ? `${Math.round(p.coding_s / 3600)} h` : duration(p.coding_s)));
-}
-
-function badge(b) {
-  // Every level's own badge, each over a segment that fills with usage.
-  const steps = b.steps.map((s, i) => {
-    const pip = h('i', {});
-    pip.style.setProperty('--w', `${s.progress * 100}%`);
-    return h('li', { class: s.won ? 'won' : null, 'data-level': i === b.max - 1 ? 4 : i + 1, title: s.goal }, h('span', { class: 'mini' }, badgeIcon(s)), pip,
-      h('span', { class: 'sr' }, `${s.goal}: ${s.won ? 'earned' : 'not earned yet'}`));
-  });
-  return h('li', { class: b.earned ? 'earned' : 'locked', 'data-family': b.family, 'data-level': b.frame },
-    h('span', { class: 'tile' }, badgeIcon(b)),
-    h('div', {}, h('h3', {}, b.title), h('p', {}, b.goal),
-      h('ol', { class: 'steps' }, steps),
-      b.have && h('p', { class: 'n' }, b.have)));
-}
-
-function badges(p) {
-  const all = collection(p.badges);
-  const sum = (key) => all.reduce((n, b) => n + b[key], 0);
-  // Earned first, highest level first.
-  const sorted = [...all].sort((a, b) => b.level / b.max - a.level / a.max);
-  return h('section', { 'aria-labelledby': 'badges-h' },
-    h('div', { class: 'bar-head' }, h('h2', { id: 'badges-h' }, 'Badges'), h('p', { class: 'n' }, `${sum('level')} of ${sum('max')} levels`)),
-    h('ul', { class: 'badges' }, sorted.map(badge)));
 }
 
 const SERIES = {
@@ -101,9 +121,10 @@ function ranking(id, title, rows, name) {
     })));
 }
 
+const fetchProfile = () => api(`/api/public/users/${encodeURIComponent(handle)}`);
+
 const SECTION = {
   stats: figures,
-  badges,
   year,
   models: (p) => ranking('models-h', 'Top models', p.by_model, (r) => r.model ?? 'unknown model'),
   agents: (p) => ranking('agents-h', 'Agents', p.by_agent, (r) => agentName(r.agent)),
@@ -150,18 +171,48 @@ function owned(p, open) {
     if (!editing && host.contains(bar)) button.focus();
   }
   show(open);
+  // The header's Customize link points at the page you may already be on.
+  addEventListener('hashchange', () => location.hash === '#customize' && !body.classList.contains('open') && show(true));
   host.replaceChildren(bar, body);
   if (open) body.querySelector('h2').focus();
+}
+
+/** On your own page: says so when a badge went up since your last visit here, with pixels once it is in view. */
+function celebrate(p) {
+  if (!p.badges?.length) return;
+  const now = Object.fromEntries(collection(p.badges).map((b) => [b.family, b.level]));
+  let last;
+  try {
+    last = JSON.parse(localStorage.getItem('phtt-badges'));
+    localStorage.setItem('phtt-badges', JSON.stringify({ handle: p.handle, levels: now }));
+  } catch {
+    return; // storage is off, so there is no last visit to compare with
+  }
+  if (last?.handle !== p.handle) return;
+  const up = collection(p.badges).filter((b) => b.level > (last.levels[b.family] ?? 0));
+  if (!up.length) return;
+  toast(up.length === 1 ? `${up[0].title} is now level ${up[0].level}` : `${up.length} badges leveled up`);
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      seen.unobserve(e.target);
+      burst(e.target, 44);
+    }
+  }, { threshold: 0.6 });
+  for (const b of up) {
+    const tile = host.querySelector(`.badge-row [data-family="${b.family}"] .tile`);
+    if (tile) seen.observe(tile);
+  }
 }
 
 function message(title, text, ...actions) {
   host.replaceChildren(h('div', { class: 'gone' }, h('h1', {}, title), h('p', {}, text), h('p', { class: 'links-row' }, actions.filter(Boolean))));
 }
 
-async function load(me) {
+async function load(me, pending = fetchProfile()) {
   let p;
   try {
-    p = await api(`/api/public/users/${encodeURIComponent(handle)}`);
+    p = await pending;
   } catch (err) {
     const back = h('a', { class: 'btn', href: '/' }, 'See the leaderboard');
     const signIn = !me && h('a', { class: 'btn primary', href: '/auth/login' }, 'Sign in');
@@ -169,10 +220,16 @@ async function load(me) {
     return message('Could not load this profile', err.message, h('button', { class: 'btn primary', type: 'button', onclick: () => load(me) }, 'Try again'), back);
   }
   document.title = `${p.handle} | Token Tracker for Purdue Hackers (Unofficial)`;
-  if (p.mine) owned(p, location.hash === '#customize');
+  if (p.mine) {
+    owned(p, location.hash === '#customize');
+    celebrate(p);
+  }
   else host.replaceChildren(page(p));
 }
 
+// Ask for the profile and the visitor together, so neither waits for the other.
+const early = fetchProfile();
+early.catch(() => {}); // load() reports it
 const me = await currentUser().catch(() => null);
 mountHeader(me);
-await load(me);
+await load(me, early);

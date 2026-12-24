@@ -1,4 +1,4 @@
-import { currentUser, fillInstalls, mountHeader } from './shell.js';
+import { copyButton, currentUser, fillInstalls, mountHeader } from './shell.js';
 import { h } from './dom.js';
 
 const PROMPT = `Install the Token Tracker collector (phtt) on this machine for me.
@@ -16,22 +16,7 @@ Only token counts are collected. No prompts, replies, paths or secrets are sent,
 
 function mountAgentPrompt() {
   const code = h('code', {}, PROMPT);
-  const copy = h('button', { class: 'btn primary', type: 'button', 'aria-label': 'Copy agent install prompt' }, 'Copy prompt');
-  let timer;
-  copy.addEventListener('click', async () => {
-    clearTimeout(timer);
-    try {
-      await navigator.clipboard.writeText(PROMPT);
-      copy.textContent = 'Copied';
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(code);
-      getSelection().removeAllRanges();
-      getSelection().addRange(range);
-      copy.textContent = 'Press Ctrl+C';
-    }
-    timer = setTimeout(() => (copy.textContent = 'Copy prompt'), 2500);
-  });
+  const copy = copyButton('Copy prompt', PROMPT, code, { class: 'btn primary', 'aria-label': 'Copy agent install prompt' });
 
   const agent = document.querySelector('[data-agent-prompt]');
   agent.append(

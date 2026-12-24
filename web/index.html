@@ -22,6 +22,19 @@
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="home.css">
   <script type="module" src="home.js"></script>
+  <link rel="modulepreload" href="api.js">
+  <link rel="modulepreload" href="chart.js">
+  <link rel="modulepreload" href="dom.js">
+  <link rel="modulepreload" href="format.js">
+  <link rel="modulepreload" href="heatmap.js">
+  <link rel="modulepreload" href="insights.js">
+  <link rel="modulepreload" href="kit/action.js">
+  <link rel="modulepreload" href="kit/feed.js">
+  <link rel="modulepreload" href="kit/icons.js">
+  <link rel="modulepreload" href="kit/kit.js">
+  <link rel="modulepreload" href="kit/lane.js">
+  <link rel="modulepreload" href="kit/log.js">
+  <link rel="modulepreload" href="shell.js">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -43,7 +56,6 @@
           <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span><span id="who-label" class="who-label" aria-hidden="true"></span><svg class="chev" viewBox="0 0 10 6" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h2v2H0zM2 2h2v2H2zM4 4h2v2H4zM6 2h2v2H6zM8 0h2v2H8z"/></svg></summary>
           <div class="account-menu">
             <span id="who-name"></span>
-            <a href="/me">Dashboard</a>
             <button id="logout" type="button">Sign out</button>
           </div>
         </details>

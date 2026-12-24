@@ -1,8 +1,8 @@
 use axum::http::header::{
-    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
-    X_FRAME_OPTIONS,
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG, IF_NONE_MATCH, REFERRER_POLICY,
+    X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
-use axum::http::{HeaderValue, Method, Uri};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{json, Value};
@@ -25,11 +25,36 @@ pub async fn healthz() -> Json<Value> {
     Json(json!({ "ok": true }))
 }
 
-fn asset(path: &str) -> Option<&'static [u8]> {
+/// An embedded file and its entity tag.
+type Asset = (&'static [u8], &'static str);
+
+fn asset(path: &str) -> Option<Asset> {
     embedded::ASSETS
         .iter()
-        .find(|(name, _)| *name == path)
-        .map(|(_, bytes)| *bytes)
+        .find(|(name, _, _)| *name == path)
+        .map(|(_, bytes, tag)| (*bytes, *tag))
+}
+
+/// Fonts and pictures are reused for 30 days without asking. Pages, scripts and styles are kept
+/// too, but checked on each use so a deploy shows up at once.
+fn cache_control(path: &str) -> &'static str {
+    match path.rsplit_once('.').map(|(_, ext)| ext) {
+        Some("woff2" | "svg" | "jpg" | "jpeg" | "png" | "webp" | "ico") => {
+            "public, max-age=2592000"
+        }
+        _ => "no-cache",
+    }
+}
+
+fn has_current_copy(headers: &HeaderMap, tag: &str) -> bool {
+    // A weak comparison: a proxy may add or drop the `W/`.
+    let opaque = |t: &str| t.trim().trim_start_matches("W/").to_owned();
+    headers
+        .get_all(IF_NONE_MATCH)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .any(|seen| seen.trim() == "*" || opaque(seen) == opaque(tag))
 }
 
 fn content_type(path: &str) -> &'static str {
@@ -51,7 +76,7 @@ fn content_type(path: &str) -> &'static str {
 }
 
 /// Serves the embedded dashboard. Extensionless paths get `index.html` so client-side routes work.
-pub async fn fallback(method: Method, uri: Uri) -> Response {
+pub async fn fallback(method: Method, uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');
     let api = ["api/", "auth/", "oauth/"]
         .iter()
@@ -67,24 +92,26 @@ pub async fn fallback(method: Method, uri: Uri) -> Response {
     };
     let file = asset(path)
         .filter(|_| !path.is_empty())
-        .map(|bytes| (path, bytes));
+        .map(|found| (path, found));
     // `/me` serves `me.html`, so each page gets a real URL. Other page routes fall back to the home page.
-    let sibling = || asset(&page).map(|bytes| (page.as_str(), bytes));
-    let home = || ("index.html", asset("index.html").unwrap_or(PLACEHOLDER));
-    let Some((name, bytes)) = file
+    let sibling = || asset(&page).map(|found| (page.as_str(), found));
+    let home = || {
+        (
+            "index.html",
+            asset("index.html").unwrap_or((PLACEHOLDER, "W/\"placeholder\"")),
+        )
+    };
+    let Some((name, (bytes, tag))) = file
         .or_else(|| sibling().filter(|_| page_route && !path.is_empty()))
         .or_else(|| page_route.then(home))
     else {
         return ApiError::not_found().into_response();
     };
-    (
-        [
-            (CONTENT_TYPE, content_type(name)),
-            (CACHE_CONTROL, "no-cache"),
-        ],
-        bytes,
-    )
-        .into_response()
+    let caching = [(CACHE_CONTROL, cache_control(name)), (ETAG, tag)];
+    if has_current_copy(&headers, tag) {
+        return (StatusCode::NOT_MODIFIED, caching).into_response();
+    }
+    (caching, [(CONTENT_TYPE, content_type(name))], bytes).into_response()
 }
 
 /// Applied to every response. CORS is never enabled, so browsers keep the API same-origin.
@@ -109,5 +136,21 @@ mod tests {
             "text/javascript; charset=utf-8"
         );
         assert_eq!(content_type("noext"), "application/octet-stream");
+    }
+
+    #[test]
+    fn only_fonts_and_pictures_skip_revalidation() {
+        assert_eq!(cache_control("fonts/a.woff2"), "public, max-age=2592000");
+        assert_eq!(cache_control("home.js"), "no-cache");
+        assert_eq!(cache_control("index.html"), "no-cache");
+    }
+
+    #[test]
+    fn a_matching_tag_counts_with_or_without_the_weak_mark() {
+        let mut headers = HeaderMap::new();
+        assert!(!has_current_copy(&headers, "W/\"a\""));
+        headers.insert(IF_NONE_MATCH, HeaderValue::from_static("\"b\", \"a\""));
+        assert!(has_current_copy(&headers, "W/\"a\""));
+        assert!(!has_current_copy(&headers, "W/\"c\""));
     }
 }

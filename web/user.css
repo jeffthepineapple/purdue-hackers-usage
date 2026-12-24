@@ -9,7 +9,6 @@
 .about { display: grid; gap: 14px; } .about h1 { color: var(--yellow); overflow-wrap: anywhere; } .about .n { font-size: 16px; }
 .bio { max-width: 60ch; font-size: 19px; white-space: pre-line; overflow-wrap: anywhere; }
 .links-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; font-size: 17px; } .links-row:empty { display: none; } .links-row a { overflow-wrap: anywhere; }
-.pins { display: flex; flex-wrap: wrap; gap: 10px; } .pins li[data-family] { background: var(--badge); } .pins li { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; font: 400 19px/1 var(--pixel); background: var(--yellow); color: #000; } .pins .icon { width: 20px; height: 20px; }
 .gone { display: grid; gap: 24px; justify-items: start; padding-block: 48px; font-size: 18px; }
 
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 28px 40px; padding-block: 28px; border-block: 1px solid var(--yellow); }
@@ -20,19 +19,19 @@
 [data-family='tokens'] { --badge: #ff9300; } [data-family='best_day'] { --badge: #fcd202; } [data-family='streak'] { --badge: #ff5d73; } [data-family='days'] { --badge: #01beb2; }
 [data-family='models'] { --badge: #8f9dff; } [data-family='agents'] { --badge: #efb9ff; } [data-family='commits'] { --badge: #a5e209; } [data-family='coding'] { --badge: #3ea6ff; }
 .pick .icon { color: var(--badge, currentColor); }
-.badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 24px 32px; }
-.badges > li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; align-items: start; }
-.badges h3 { margin-bottom: 4px; font: 400 23px/1 var(--pixel); } .badges .n { margin-top: 6px; font-size: 14px; }
-.tile { display: grid; place-items: center; width: 64px; height: 64px; border: 1px solid var(--rule); } .tile .icon { width: 36px; height: 36px; }
+.badge-row { position: relative; margin-top: 4px; } .badge-row ul { display: flex; flex-wrap: wrap; gap: 10px; }
+.tile { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 1px solid var(--rule); cursor: pointer; transition: transform 120ms var(--ease); } .tile .icon { width: 28px; height: 28px; } .tile:active { transform: scale(0.95); }
+.tile[aria-expanded='true'] { outline: 2px solid #fff; outline-offset: 3px; }
+.badge-card { position: absolute; z-index: 5; left: 0; top: calc(100% + 12px); display: grid; gap: 12px; width: min(340px, 100%); padding: 18px; background: #000; border: 1px solid var(--badge); font-size: 16px; transition: transform 160ms var(--ease), opacity 160ms var(--ease); }
+.badge-card h2 { font-size: 25px; } .badge-card h2 + .n { margin-top: -4px; } .badge-card p .n { display: block; margin-top: 4px; font-size: 15px; }
+@starting-style { .badge-card { opacity: 0; transform: translateY(-6px); } }
 .earned .tile { background: var(--badge); border-color: var(--badge); color: #000; }
-/* each level is its own kind of badge: flat, cut corners, framed, then a glowing double frame */
+/* each level is its own kind of badge: flat, cut corners, framed, then a double frame with a still glow */
 .earned[data-level='2'] .tile, .won[data-level='2'] .mini { clip-path: polygon(18% 0, 82% 0, 100% 18%, 100% 82%, 82% 100%, 18% 100%, 0 82%, 0 18%); }
 .earned[data-level='3'] .tile, .won[data-level='3'] .mini { box-shadow: inset 0 0 0 2px #000, inset 0 0 0 4px #fff; }
-.earned[data-level='4'] .tile, .won[data-level='4'] .mini { border-color: #fff; box-shadow: inset 0 0 0 2px #000, inset 0 0 0 4px #fff, 0 0 0 2px #000, 0 0 0 4px var(--badge), 0 0 18px 4px var(--badge); animation: glow 2.4s ease-in-out infinite alternate; }
-@keyframes glow { to { filter: brightness(1.25); } }
-@media (prefers-reduced-motion: reduce) { .earned[data-level='4'] .tile, .won[data-level='4'] .mini { animation: none; } }
+.earned[data-level='4'] .tile, .won[data-level='4'] .mini { border-color: #fff; box-shadow: inset 0 0 0 2px #000, inset 0 0 0 4px #fff, 0 0 0 2px #000, 0 0 0 4px var(--badge), 0 0 10px 3px var(--badge) }
 .locked .tile { border-style: dashed; color: #8a8a8a; }
-.steps { display: flex; gap: 6px; margin-top: 12px; } .steps li { flex: 1; min-width: 0; display: grid; justify-items: center; gap: 6px; }
+.steps { display: flex; gap: 6px; } .steps li { flex: 1; min-width: 0; display: grid; justify-items: center; gap: 6px; }
 .steps i { width: 100%; height: 8px; background: linear-gradient(var(--badge) 0 0) 0 0 / var(--w, 0%) 100% no-repeat var(--muted); }
 .mini { display: grid; place-items: center; width: 32px; height: 32px; border: 1px dashed var(--rule); color: #8a8a8a; } .mini .icon { width: 24px; height: 24px; }
 .won .mini { background: var(--badge); border: 1px solid var(--badge); color: #000; }
@@ -64,3 +63,20 @@
 .panel .icon { width: 20px; height: 20px; } .panel-end { position: sticky; bottom: -24px; display: flex; gap: 8px; margin: 0 -24px -24px; padding: 16px 24px 24px; background: #000; } .panel-end .btn { flex: 1; }
 @media (max-width: 960px) { .edit.open { grid-template-columns: minmax(0, 1fr); } .panel { position: static; max-height: none; } }
 @media (max-width: 640px) { .panel { padding: 18px 16px; } .panel-end { bottom: -18px; margin: 0 -16px -18px; padding: 14px 16px 18px; } }
+
+/* in a badge's card the levels pop in one after another; earned badges hop when you point at them */
+.mini { transition: transform 200ms var(--ease), opacity 200ms var(--ease); }
+.steps li:nth-child(2) .mini { transition-delay: 40ms; } .steps li:nth-child(3) .mini { transition-delay: 80ms; } .steps li:nth-child(4) .mini { transition-delay: 120ms; }
+@starting-style { .mini { opacity: 0; transform: scale(0.9) translateY(6px); } }
+.tile .icon { transition: transform 160ms var(--ease); }
+@media (hover: hover) and (pointer: fine) { .earned .tile:hover .icon { transform: translateY(-3px); } }
+/* the customize panel comes from the side it sits on, and its boxes fill in */
+.edit > .panel { transition: transform 240ms var(--ease), opacity 240ms var(--ease); }
+@starting-style { .edit > .panel { opacity: 0; transform: translateX(-16px); } }
+.pick input, .swatches input { transition: box-shadow 120ms var(--ease), background-color 120ms var(--ease), transform 120ms var(--ease); }
+:is(.pick, .swatches) input:not(:disabled):active { transform: scale(0.9); }
+@media (prefers-reduced-motion: reduce) {
+  @starting-style { .mini, .edit > .panel, .badge-card { transform: none; } }
+  .mini { transition-delay: 0s !important; }
+  .earned .tile:hover .icon, .tile:active, :is(.pick, .swatches) input:not(:disabled):active { transform: none; }
+}

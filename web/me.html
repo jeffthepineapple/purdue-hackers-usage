@@ -12,6 +12,22 @@
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="me.css">
   <script type="module" src="me.js"></script>
+  <link rel="modulepreload" href="api.js">
+  <link rel="modulepreload" href="chart.js">
+  <link rel="modulepreload" href="dom.js">
+  <link rel="modulepreload" href="format.js">
+  <link rel="modulepreload" href="heatmap.js">
+  <link rel="modulepreload" href="insights.js">
+  <link rel="modulepreload" href="kit/action.js">
+  <link rel="modulepreload" href="kit/icons.js">
+  <link rel="modulepreload" href="kit/kit.js">
+  <link rel="modulepreload" href="kit/lane.js">
+  <link rel="modulepreload" href="kit/log.js">
+  <link rel="modulepreload" href="pricing.js">
+  <link rel="modulepreload" href="profile.js">
+  <link rel="modulepreload" href="setup.js">
+  <link rel="modulepreload" href="shell.js">
+  <link rel="modulepreload" href="views.js">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -30,10 +46,9 @@
         </nav>
         <a id="signin" class="btn" href="/auth/login" hidden>Sign in<span class="with-id">&nbsp;with ID</span></a>
         <details id="who" class="account" hidden>
-          <summary aria-label="Account menu" aria-current="page"><span id="who-avatar" class="avatar" aria-hidden="true"></span><span id="who-label" class="who-label" aria-hidden="true"></span><svg class="chev" viewBox="0 0 10 6" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h2v2H0zM2 2h2v2H2zM4 4h2v2H4zM6 2h2v2H6zM8 0h2v2H8z"/></svg></summary>
+          <summary aria-label="Account menu"><span id="who-avatar" class="avatar" aria-hidden="true"></span><span id="who-label" class="who-label" aria-hidden="true"></span><svg class="chev" viewBox="0 0 10 6" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h2v2H0zM2 2h2v2H2zM4 4h2v2H4zM6 2h2v2H6zM8 0h2v2H8z"/></svg></summary>
           <div class="account-menu">
             <span id="who-name"></span>
-            <a href="/me" aria-current="page">Dashboard</a>
             <button id="logout" type="button">Sign out</button>
           </div>
         </details>
@@ -146,27 +161,30 @@
           </details>
         </section>
 
-        <section class="panel" aria-labelledby="hours-h">
-          <div class="panel-head"><h2 id="hours-h">Busiest hours</h2><p id="hours-note" class="fine"></p></div>
-          <div id="hours" class="hours" role="img" aria-label="Requests by hour of day"></div>
-        </section>
-
         <div class="break">
           <section class="panel" aria-labelledby="model-h">
             <div class="panel-head"><h2 id="model-h">Models</h2></div>
             <ul id="model-bars" class="bars"></ul>
           </section>
-          <div class="stack">
-            <section class="panel" aria-labelledby="agent-h">
-              <div class="panel-head"><h2 id="agent-h">Agents</h2></div>
-              <ul id="by-agent" class="bars"></ul>
+          <section class="panel" aria-labelledby="agent-h">
+            <div class="panel-head"><h2 id="agent-h">Agents</h2></div>
+            <ul id="by-agent" class="bars"></ul>
+          </section>
+        </div>
+        <div class="folds">
+        <details class="fold">
+          <summary>Busiest hours and host apps</summary>
+          <div class="tucked">
+            <section class="panel" aria-labelledby="hours-h">
+              <div class="panel-head"><h2 id="hours-h">Busiest hours</h2><p id="hours-note" class="fine"></p></div>
+              <div id="hours" class="hours" role="img" aria-label="Requests by hour of day"></div>
             </section>
             <section class="panel" aria-labelledby="host-h">
               <div class="panel-head"><h2 id="host-h">Host apps</h2></div>
               <ul id="by-host" class="bars"></ul>
             </section>
           </div>
-        </div>
+        </details>
         <details class="fold">
           <summary>Every model with costs</summary>
           <p id="cost-sum" class="fine"></p>
@@ -185,6 +203,7 @@
           <p><button id="model-more" class="btn small" type="button" hidden></button></p>
           <p class="fine">Estimates apply public list prices per million tokens to your counts. They are not a bill and ignore plans, discounts and subscriptions. Models without a known price show unknown.</p>
         </details>
+        </div>
       </div>
 
       <div id="panel-devices" class="tab-panel" role="tabpanel" aria-labelledby="tab-devices" tabindex="0" hidden>
@@ -257,23 +276,11 @@
 
         <section class="set" aria-labelledby="account-h">
           <h2 id="account-h">Account</h2>
-          <div class="line"><span>Setup tour<small>Devices, GitHub, coding time and the leaderboard.</small></span><button id="setup-reopen" class="btn" type="button">Start</button></div>
+          <div class="line"><span>Setup checklist<small>Connect a device, join the leaderboard, link GitHub and track coding time.</small></span><button id="setup-reopen" class="btn" type="button">Open</button></div>
           <div class="line"><span>Delete account<small>Removes your devices, history and linked accounts for good.</small></span><button id="delete-account" class="btn danger-btn" type="button">Delete</button></div>
         </section>
       </div>
       </div>
-      <aside id="tour" class="tour" role="region" aria-labelledby="tour-title" hidden>
-        <p id="tour-count" class="tour-count"></p>
-        <h2 id="tour-title"></h2>
-        <p id="tour-text"></p>
-        <p id="tour-coding" hidden><button id="tour-coding-on" class="btn primary" type="button">Accept coding time</button></p>
-        <p id="tour-status" class="tour-status" role="status"></p>
-        <div class="tour-actions">
-          <button id="tour-back" class="btn small" type="button">Back</button>
-          <button id="tour-next" class="btn small primary" type="button">Next</button>
-          <button id="tour-close" class="btn small" type="button">Close tour</button>
-        </div>
-      </aside>
     </div>
   </main>
 

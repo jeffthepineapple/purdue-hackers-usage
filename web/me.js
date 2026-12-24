@@ -7,14 +7,15 @@ import { cacheHitRatio, hourLabel, localHours, streaks, weekOverWeek } from './i
 import { createStore } from './kit/kit.js';
 import { estimateCost, loadPrices } from './pricing.js';
 import { createProfile } from './profile.js';
-import { avatar, confirmDialog, currentUser, fillInstalls, mountHeader, profileUrl, replay, setText, showProfileLink, toast } from './shell.js';
+import { createSetup } from './setup.js';
+import { avatar, confirmDialog, currentUser, fillInstalls, mountHeader, profileUrl, replay, setText, showUser, toast } from './shell.js';
 import { renderBars, sortedByTotal } from './views.js';
 
 const RANGE_NAMES = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days', all: 'all time' };
 const SOURCE_STATES = ['active', 'idle', 'unsupported', 'error', 'paused'];
 const TABS = ['overview', 'stats', 'devices', 'settings'];
 const MODEL_PREVIEW = 10;
-const MODEL_BARS = 7;
+const MODEL_BARS = 5;
 const PICTURE_PX = 256;
 const REFRESH_MS = 5 * 60 * 1000;
 const TRAILING_REFETCH_MS = 30 * 1000;
@@ -25,6 +26,9 @@ const SERIES_INFO = {
   wakatime: { note: 'Coding time reported by your editor plugin.', unit: (s) => duration(s) },
 };
 
+const HANDLE = /^[a-z0-9_-]{2,32}$/;
+const HANDLE_HELP = 'Handle must be 2 to 32 characters: a-z, 0-9, hyphen, underscore.';
+
 const SETUP_KEY = 'phtt-setup';
 const readSetup = () => {
   try { return { dismissed: false, ...JSON.parse(localStorage.getItem(SETUP_KEY) ?? '{}') }; } catch { return { dismissed: false }; }
@@ -32,7 +36,7 @@ const readSetup = () => {
 const writeSetup = (v) => { try { localStorage.setItem(SETUP_KEY, JSON.stringify(v)); } catch { /* storage blocked */ } };
 
 const state = {
-  tour: undefined,
+  setup: undefined, // whether the checklist is showing, once known
   me: null,
   range: '7d',
   stats: null,
@@ -172,98 +176,68 @@ function renderNotice() {
       text = 'Your device is paired and waiting for its first usage. Use any supported agent and numbers appear here live.';
     }
   }
-  notice.hidden = !text || (state.tour !== null && state.tour !== undefined);
+  notice.hidden = !text || (showInstall && state.setup !== false); // the checklist has the same command
   $('#notice-text').textContent = text;
   slot.hidden = !showInstall;
 }
 
-/* ---------- setup tour ---------- */
+/* ---------- setup checklist ---------- */
 
-const TOUR = [
-  { id: 'install', tab: 'devices', target: '#devices-panel', title: 'Install the collector', text: 'Copy a command from the highlighted box, run it on a machine where you use a coding agent, then approve the device with Purdue Hackers ID. The install commands are in the highlighted box, and your device appears there.' },
-  { id: 'github', tab: 'settings', target: '#github-block', title: 'Link your GitHub account', text: 'Type your username in the highlighted box. Commits and pushes then show in the live feed. Only the kind of event, a count and the time are kept.' },
-  { id: 'coding', tab: 'settings', target: '.coding', title: 'Add the editor plugin', text: 'Coding time comes from the WakaTime plugin in your editor, which you install yourself. Follow the highlighted steps, then accept its data with the button below or the switch.', coding: true },
-  { id: 'board', tab: 'settings', target: '#settings', title: 'Join the leaderboard', text: 'Turn on the switch, pick a handle and save. Only your handle and totals are public.' },
-  { id: 'explore', tab: 'overview', target: '#you', title: 'Look around', text: 'Overview shows your rank, live activity and calendar. Stats breaks down your tokens, Devices lists your machines. The leaderboard is on the home page.' },
-];
-
-function tourDone(id) {
-  const me = state.me?.user;
-  const gh = state.activity?.github?.link;
-  const wk = state.activity?.wakatime?.link;
-  if (id === 'install') return (state.devices?.length ?? 0) > 0 ? `${state.devices.length} paired` : '';
-  if (id === 'github') return gh ? `Linked @${gh.account}` : '';
-  if (id === 'coding') return wk?.enabled ? (wk.synced_ms ? `Accepting. Last heartbeat ${relTime(wk.synced_ms)}.` : 'Accepting. Waiting for the editor plugin.') : '';
-  if (id === 'board') return me?.public && me?.handle ? `On the board as ${me.handle}` : '';
-  return '';
+/** What each step says once it is done, '' while it is not, null when this server does not offer it. */
+function setupDone() {
+  const { handle, public: shown } = state.me.user;
+  const { github, wakatime } = state.activity;
+  const paired = state.devices.filter((d) => !d.revoked).length;
+  return {
+    install: paired ? `${paired} ${paired === 1 ? 'device' : 'devices'} connected` : '',
+    board: shown && handle ? `Listed as ${handle}` : '',
+    github: github?.link ? `Linked to @${github.link.account}` : github?.configured === false ? null : '',
+    coding: wakatime?.link?.enabled ? (wakatime.link.synced_ms ? `Last heartbeat ${relTime(wakatime.link.synced_ms)}` : 'On, waiting for your editor plugin') : '',
+  };
 }
 
 function renderSetup() {
   if (!state.devices || !state.activity) return;
-  if (state.tour === undefined) {
-    const saved = readSetup();
-    const first = TOUR.findIndex((t) => t.id !== 'explore' && !tourDone(t.id));
-    state.tour = saved.dismissed || first < 0 ? null : first;
-    if (state.tour !== null) goStep(state.tour);
-  }
-  drawTour();
-}
-
-function goStep(i) {
-  state.tour = Math.max(0, Math.min(TOUR.length - 1, i));
-  const step = TOUR[state.tour];
-  selectTab(step.tab);
-  if (step.coding) $('.coding .howto').open = true;
-  drawTour();
-  requestAnimationFrame(() => $(step.target)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
-}
-
-function drawTour() {
-  for (const el of document.querySelectorAll('.tour-target')) el.classList.remove('tour-target');
-  const card = $('#tour');
-  const on = state.tour !== null && state.tour !== undefined;
-  card.hidden = !on;
-  document.body.classList.toggle('touring', on);
+  const done = setupDone();
+  // Decided once per visit, so finishing the last step does not make the list vanish.
+  state.setup ??= !readSetup().dismissed && Object.values(done).includes('');
+  setup.el.hidden = !state.setup;
+  setup.update(done, state.me.user);
   renderNotice();
-  if (!on) return;
-  const step = TOUR[state.tour];
-  $(step.target)?.classList.add('tour-target');
-  $('#tour-count').textContent = `Step ${state.tour + 1} of ${TOUR.length}`;
-  $('#tour-title').textContent = step.title;
-  $('#tour-text').textContent = step.text;
-  $('#tour-coding').hidden = !step.coding || !!tourDone('coding');
-  const done = tourDone(step.id);
-  const status = $('#tour-status');
-  status.textContent = done || (step.id === 'install' ? 'Waiting for a device. This updates by itself.' : '');
-  status.dataset.done = String(!!done);
-  $('#tour-back').hidden = state.tour === 0;
-  const last = state.tour === TOUR.length - 1;
-  $('#tour-next').textContent = last ? 'Finish' : done ? 'Next' : 'Skip';
 }
 
-function closeTour(forever) {
-  state.tour = null;
-  if (forever) writeSetup({ ...readSetup(), dismissed: true });
-  drawTour();
+/** Runs a save for the checklist, which shows the message itself. */
+async function attempt(save, done) {
+  try {
+    await save();
+    toast(done);
+  } catch (err) {
+    if (!onAuthLost(err)) return err.message;
+  }
 }
 
-function wireSetup() {
-  $('#tour-back').addEventListener('click', () => goStep(state.tour - 1));
-  $('#tour-next').addEventListener('click', () => (state.tour === TOUR.length - 1 ? closeTour(true) : goStep(state.tour + 1)));
-  $('#tour-close').addEventListener('click', () => closeTour(true));
-  $('#tour-coding-on').addEventListener('click', async () => {
-    try {
-      await api('/api/coding', { method: 'PATCH', body: { enabled: true } });
-      await loadActivity();
-      toast('Accepting coding time');
-    } catch (err) {
-      if (!onAuthLost(err)) setText($('#tour-status'), err.message);
-    }
-  });
-  $('#setup-reopen').addEventListener('click', () => {
-    writeSetup({ ...readSetup(), dismissed: false });
-    goStep(0);
-  });
+const setup = createSetup({
+  join: async (handle) => (HANDLE.test(handle) ? attempt(() => patchMe({ public: true, handle }), 'You are on the leaderboard') : HANDLE_HELP),
+  github: async (github) => (github ? attempt(() => patchMe({ github }), 'GitHub linked') : 'Type your GitHub username.'),
+  coding: () => attempt(async () => {
+    await api('/api/coding', { method: 'PATCH', body: { enabled: true } });
+    await loadActivity();
+  }, 'Coding time is on'),
+  hide() {
+    state.setup = false;
+    writeSetup({ dismissed: true });
+    renderSetup();
+    $('#tab-overview').focus();
+    if (Object.values(setupDone()).includes('')) toast('Hidden. Open it again from Settings.');
+  },
+});
+
+function openSetup() {
+  state.setup = true;
+  writeSetup({ dismissed: false });
+  selectTab('overview');
+  renderSetup();
+  setup.open();
 }
 
 /* ---------- overview tiles ---------- */
@@ -766,7 +740,7 @@ function fillProfileForm() {
   $('#customize').hidden = !handle;
   if (handle) $('#customize').href = `${profileUrl(handle)}#customize`;
   $('#customize-help').textContent = handle ? 'Choose who can see it, then set your bio, color, sections and badges.' : 'Save a handle to get one.';
-  showProfileLink(state.me.user);
+  showUser(state.me.user);
   syncSave();
 }
 
@@ -775,7 +749,7 @@ async function saveSettings(e) {
   const msg = $('#settings-msg');
   const pub = $('#set-public').checked;
   const handle = $('#set-handle').value.trim();
-  if (handle && !/^[a-z0-9_-]{2,32}$/.test(handle)) return setText(msg, 'Handle must be 2 to 32 characters: a-z, 0-9, hyphen, underscore.');
+  if (handle && !HANDLE.test(handle)) return setText(msg, HANDLE_HELP);
   if (pub && !handle && !state.me.user.handle) return setText(msg, 'Choose a handle to appear on the leaderboard.');
   const body = { public: pub };
   if (handle) body.handle = handle;
@@ -862,7 +836,7 @@ function wire() {
   $('#settings').addEventListener('input', syncSave);
   $('#pic-file').addEventListener('change', pickPicture);
   $('#pic-remove').addEventListener('click', () => changePicture(() => api('/api/me/picture', { method: 'DELETE' }), 'Picture removed'));
-  wireSetup();
+  $('#setup-reopen').addEventListener('click', openSetup);
   $('#unlink-github').addEventListener('click', unlinkGithub);
   $('#github-form').addEventListener('submit', linkGithub);
   $('#coding-enabled').addEventListener('change', setCodingEnabled);
@@ -893,7 +867,7 @@ async function init() {
   wire();
 
   const profile = createProfile();
-  $('#you-slot').replaceWith(profile.el);
+  $('#you-slot').replaceWith(setup.el, profile.el);
   $('#recent-slot').replaceWith(profile.recent);
   board.subscribe((s) => {
     profile.update(s, myRow(), state.me.user);
@@ -911,8 +885,8 @@ async function init() {
   };
   await Promise.all([loadStats(), loadDevices(), loadActivity(), refreshPrices()]);
   setInterval(() => document.visibilityState === 'visible' && refreshPrices(), REFRESH_MS);
-  // While the guide is open it follows pairing and heartbeats as they happen.
-  setInterval(() => document.visibilityState === 'visible' && state.tour !== null && state.tour !== undefined && (loadDevices(), loadActivity()), 10_000);
+  // While the checklist shows, it follows pairing and heartbeats as they happen.
+  setInterval(() => document.visibilityState === 'visible' && state.setup && (loadDevices(), loadActivity()), 10_000);
   startLive();
 }
 

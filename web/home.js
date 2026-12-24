@@ -1,7 +1,7 @@
 import { $ } from './dom.js';
-import { burst, counter, pop, sweep } from './kit/action.js';
+import { burst, counter, pop } from './kit/action.js';
 import { liveFeed } from './kit/feed.js';
-import { boardNote, codeOf, compact, controls, createStore, deepStats, exact, h, icon, isCode, keyed, liveState, member, METRICS, nowText, put, relTime, say, sign, upper } from './kit/kit.js';
+import { boardNote, codeOf, compact, controls, createStore, deepStats, exact, h, icon, isCode, keyed, liveState, member, METRICS, put, relTime, say, sign, upper } from './kit/kit.js';
 import { lane, laneScale } from './kit/lane.js';
 import { overtakes } from './kit/log.js';
 import { currentUser, linkProfile, mountHeader } from './shell.js';
@@ -16,19 +16,19 @@ let scale;
 let mine = null;
 let hottest = null;
 
-/* pixels per kind of change; pushes scale with their commits */
-const BURST = { pr_opened: 18, pr_merged: 44, release: 64, review: 12, issue: 10, comment: 8, repo: 24 };
+/* Only the big moments throw pixels. Every other code change just fades into its cell. */
+const BURST = { pr_merged: 44, release: 64 };
 
-/** Swaps a cell's content behind a dither wipe, so a change is visible from across the room. */
+/** Swaps a cell's content with a short fade. */
 function swap(el, id, ...kids) {
   if (el.dataset.id === id) return;
   const first = el.dataset.id === undefined;
   el.dataset.id = id;
   el.replaceChildren(...kids);
   if (first) return;
-  el.classList.remove('wipe');
+  el.classList.remove('swapped');
   void el.offsetWidth;
-  el.classList.add('wipe');
+  el.classList.add('swapped');
 }
 
 const create = member(() => {
@@ -38,30 +38,27 @@ const create = member(() => {
   const face = h('img', { class: 'face', alt: '', referrerpolicy: 'no-referrer', hidden: true, onload: () => (face.hidden = false), onerror: () => (face.hidden = true) });
   const now = h('span', { class: 'cell-now' });
   const code = h('span', { class: 'cell-code' });
-  const track = lane();
+  const track = lane({ marks: false });
   const value = h('span', { class: 'n big' });
-  const recent = h('span', { class: 'n' });
   const flame = h('span', { class: 'flame', title: 'Most tokens in the last 15 minutes', hidden: true }, icon('fire'), h('span', { class: 'sr' }, 'Hottest right now.'));
   const climb = h('span', { class: 'climb', hidden: true }, icon('arrow-up-solid'), h('b', {}));
-  const total = h('span', { class: 'value' }, value, h('span', { class: 'more' }, flame, recent));
+  const total = h('span', { class: 'value' }, value);
   return {
-    nodes: [rank, h('span', { class: 'who' }, face, name, you, climb), now, code, track, total, sign()],
+    nodes: [rank, h('span', { class: 'who' }, face, name, you, flame, climb), now, code, track, total, sign()],
     update(r, li) {
       rank.textContent = r.rank;
       name.textContent = r.handle;
       linkProfile(name, r);
       you.hidden = r.handle !== mine;
       if (r.picture && face.getAttribute('src') !== r.picture) face.src = r.picture;
-      swap(now, r.live?.model ?? (r.live ? 'unknown' : 'idle'), h('b', {}, r.live ? (r.live.model ?? 'Unknown model') : 'Idle'), h('small', { class: 'n' }));
-      swap(code, r.code?.key ?? '-', ...(r.code ? [icon(codeOf(r.code).icon), h('b', {}, upper(say(r.code))), h('small', { class: 'n' })] : [h('b', {}, 'No recent changes')]));
+      swap(now, r.live?.model ?? (r.live ? 'unknown' : 'idle'), h('b', {}, r.live ? (r.live.model ?? 'Unknown model') : 'Idle'));
+      swap(code, r.code?.key ?? '-', ...(r.code ? [icon(codeOf(r.code).icon), h('b', {}, upper(say(r.code))), h('small', { class: 'n' })] : [h('span', { class: 'sr' }, 'No recent changes')]));
       track.update(r, scale);
       put(value, METRICS[r.by].show(r.value), METRICS[r.by].full(r.value));
-      put(recent, r.live ? nowText(r) : '');
       flame.hidden = r.handle !== hottest;
       li.act = (e, amount) => {
-        sweep(li.querySelector('summary'));
         if (e.kind === 'tokens') pop(total, `+${compact(amount)}`);
-        else if (isCode(e)) burst(code, BURST[e.what] ?? Math.min(36, 10 + (e.delta || 1) * 4));
+        else if (isCode(e) && BURST[e.what]) burst(code, BURST[e.what]);
       };
       li.climbed = (places) => {
         climb.lastChild.textContent = places;
@@ -72,7 +69,7 @@ const create = member(() => {
       };
       li.settle = () => (climb.hidden = true);
       li.ages = () => {
-        if (r.live) now.lastChild.textContent = relTime(r.live.last_ms);
+        now.title = r.live ? `Active ${relTime(r.live.last_ms)}` : '';
         if (r.code) code.lastChild.textContent = relTime(r.code.at_ms);
         code.classList.toggle('fresh', !!r.code && Date.now() - r.code.at_ms < FRESH_MS);
       };
@@ -81,7 +78,6 @@ const create = member(() => {
   };
 }, 'line');
 
-const updated = h('span', { class: 'n' });
 const latest = h('p', { class: 'latest' });
 const sum = h('b', { class: 'n' });
 const sumLabel = h('span', {});
@@ -95,6 +91,7 @@ const headline = { weight: 0, at: 0 };
 function shout(id, name, text, weight) {
   if (Date.now() - headline.at < HOLD_MS && weight < headline.weight) return;
   Object.assign(headline, { weight, at: Date.now() });
+  latest.classList.toggle('loud', weight >= 3); // big news is typed out, the rest fades in
   swap(latest, id, icon(name), h('span', {}, text));
 }
 const LOUD = { pr_merged: 3, release: 4, repo: 3 };
@@ -107,16 +104,15 @@ const feed = liveFeed(store, (e, amount) => {
   rowOf(e.handle)?.act(e, amount);
   announce(e, amount);
 });
-$('#controls').append(h('div', { class: 'beat' }, liveState(store), updated), controls(store));
+$('#controls').append(liveState(store), controls(store));
 $('#latest-slot').replaceWith(h('div', { class: 'news' }, latest, h('p', { class: 'sum' }, sum, sumLabel)));
-$('#cols').append(feed.el, h('div', {},
+$('#cols').append(h('div', {},
   h('div', { class: 'cols-head', 'aria-hidden': 'true' }, h('span', {}, 'Right now'), h('span', {}, 'Last code change'), h('span', { class: 'ends' }, h('span', {}, '15 min ago'), h('span', {}, 'now')), unit),
-  boardNote(store), list));
+  boardNote(store), list), feed.el);
 $('#stats-slot').replaceWith(deepStats());
 
 /* Data arrives every 5 seconds. Ages move every second in between. */
 function ages() {
-  if (store.s.updated) updated.textContent = `updated ${Math.max(0, Math.round((Date.now() - store.s.updated) / 1000))} s ago`;
   for (const li of list.children) li.ages?.();
   feed.ages();
 }

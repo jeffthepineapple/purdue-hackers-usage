@@ -12,7 +12,8 @@ use axum::routing::{delete, get, post, put};
 use axum::Router;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
-use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{NotForContentType, Predicate};
+use tower_http::compression::{CompressionLayer, DefaultPredicate};
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::Level;
 
@@ -139,7 +140,10 @@ pub fn router(state: Shared) -> Router {
         .route("/api/prices", get(pricing::list))
         .fallback(web::fallback)
         .layer(axum::middleware::map_response(web::security_headers))
-        .layer(CompressionLayer::new())
+        // woff2 is compressed already.
+        .layer(CompressionLayer::new().compress_when(
+            DefaultPredicate::new().and(NotForContentType::const_new("font/")),
+        ))
         .layer(
             TraceLayer::new_for_http()
                 // Path only: query strings carry OAuth codes and state.

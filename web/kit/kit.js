@@ -6,7 +6,7 @@ import { compact, dayLabel, duration, exact, relTime, rowTotal } from '/format.j
 import { heatReadout, renderHeatmap } from '/heatmap.js';
 import { cacheHitRatio } from '/insights.js';
 import { icons } from './icons.js';
-import { coverage, mergeLog, MINUTE, minutesCovered, WINDOW } from './log.js';
+import { coverage, mergeLog } from './log.js';
 
 export { compact, duration, exact, h, relTime };
 
@@ -77,7 +77,6 @@ export function createStore() {
       s.log = mergeLog(log, s.live.feed);
       s.cover = coverage(s.cover, s.live.feed_from_ms, s.live.now_ms);
       s.state = 'live';
-      s.updated = Date.now();
     } catch {
       s.state = 'offline';
     }
@@ -114,21 +113,6 @@ export function createStore() {
   };
 }
 
-/** "9 minutes": how much of the last 15 the feed really covers. */
-export const span = (s) => plural(minutesCovered(s.cover), 'minute');
-export const nowText = (r) => (r.live ? `+${compact(r.live.recent)} in 15 min` : 'idle');
-
-/** Code changes in the covered window by kind. */
-export function codeTotals(s) {
-  const since = (s.live?.now_ms ?? Date.now()) - WINDOW;
-  const t = { commits: 0, pr_opened: 0, pr_merged: 0, review: 0 };
-  for (const e of s.log) {
-    if (!isCode(e) || e.at_ms < since) continue;
-    if (e.what === 'push') t.commits += e.delta || 1;
-    else if (e.what in t) t[e.what]++;
-  }
-  return t;
-}
 
 /* ---------- DOM ---------- */
 
@@ -224,13 +208,14 @@ export function detail() {
   const el = h('div', { class: 'detail' },
     h('section', {}, h('h3', {}, 'Token split'), bar, h('dl', { class: 'facts' }, ...KINDS.map(([k, label]) => fact(k, label, `k-${k}`)))),
     h('section', {}, h('h3', {}, 'Ratios'), h('dl', { class: 'facts' },
-      fact('hit', 'Cache hit rate'), fact('perCommit', 'Tokens per commit'), fact('perHour', 'Tokens per coding hour'), fact('commits', 'Commits'), fact('coding', 'Coding time'), fact('gap', 'Behind next rank'))),
+      fact('recent', 'Last 15 minutes'), fact('hit', 'Cache hit rate'), fact('perCommit', 'Tokens per commit'), fact('perHour', 'Tokens per coding hour'), fact('commits', 'Commits'), fact('coding', 'Coding time'), fact('gap', 'Behind next rank'))),
     h('section', {}, h('h3', {}, 'Recent activity'), recent));
   el.update = (r) => {
     KINDS.forEach(([k], i) => {
       bar.children[i].style.setProperty('--v', (r[k] || 0) / (r.total || 1));
       put(cells[k], exact(r[k]));
     });
+    put(cells.recent, r.live ? `${compact(r.live.recent)} tokens` : 'Idle');
     const hit = cacheHitRatio(r);
     put(cells.hit, hit == null ? 'No data' : `${(hit * 100).toFixed(1)}%`);
     put(cells.perCommit, r.commits ? compact(r.total / r.commits) : 'No commits');

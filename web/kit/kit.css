@@ -169,3 +169,6 @@ details[open] > .x { animation: open 200ms var(--ease); }
   .state::before, details[open] > .x { animation: none !important; }
   .toggle::before, .sign::before, .sign::after { transition: none; }
 }
+
+/* action.js: square pixels flying out of something */
+.burst { position: fixed; z-index: 30; pointer-events: none; } .burst i { position: absolute; background: var(--yellow); } .burst .w { background: #fff; }

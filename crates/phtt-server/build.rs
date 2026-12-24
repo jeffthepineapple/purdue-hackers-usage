@@ -1,7 +1,9 @@
 //! Embeds `web/` (the dashboard) into the binary. A missing or empty folder embeds nothing and
 //! the server falls back to a built-in placeholder page.
 
+use std::collections::hash_map::DefaultHasher;
 use std::fmt::Write as _;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
@@ -37,11 +39,16 @@ fn main() {
     collect(&web, &web, &mut files);
     files.sort();
 
-    let mut code = String::from("pub static ASSETS: &[(&str, &[u8])] = &[\n");
+    let mut code = String::from("pub static ASSETS: &[(&str, &[u8], &str)] = &[\n");
     for (rel, abs) in &files {
+        // The tag only has to change when the bytes do, so browsers can keep their copy.
+        let mut hash = DefaultHasher::new();
+        fs::read(abs).expect("read web asset").hash(&mut hash);
+        // Weak, because compression changes the bytes on the wire.
+        let tag = format!("W/\"{:016x}\"", hash.finish());
         writeln!(
             code,
-            "    ({rel:?}, include_bytes!({:?})),",
+            "    ({rel:?}, include_bytes!({:?}), {tag:?}),",
             abs.display().to_string()
         )
         .expect("write to string");

@@ -1,4 +1,4 @@
-import { codeOf, codeTotals, compact, duration, h, icon, isCode, keyed, plural, relTime, say, span, toggle } from './kit.js';
+import { codeOf, compact, duration, h, icon, isCode, keyed, relTime, say, toggle } from './kit.js';
 import { linkProfile } from '/shell.js';
 import { arrivals, growth } from './log.js';
 
@@ -11,8 +11,8 @@ function entry(e, fresh, rows) {
   const what = h('span', {});
   const time = h('time', { class: 'n' });
   const name = h('a', {}, e.handle);
-  const li = h('li', { class: [isCode(e) && 'code', fresh && 'new'].filter(Boolean).join(' ') }, icon(c.icon),
-    h('p', {}, h('b', {}, name), ' ', what, e.model ? h('small', {}, e.model) : null), time);
+  const li = h('li', { class: fresh ? 'new' : null, title: e.model }, icon(c.icon),
+    h('p', {}, h('b', {}, name), ' ', what), time);
   li.ages = () => (time.textContent = relTime(e.at_ms).replace(' ago', ''));
   // A minute of token use keeps growing until the minute ends.
   li.update = (x) => {
@@ -63,8 +63,7 @@ export function liveFeed(store, onEvent = () => {}) {
     started = true;
     const grown = growth(amounts, s.log);
     if (!paused) for (const { event, amount } of grown) if (!queue.includes(event.key)) onEvent(event, amount);
-    const t = codeTotals(s);
-    rate.textContent = `${compact(s.live.tokens_per_minute)} tokens a minute. ${plural(t.commits, 'commit')}, ${plural(t.pr_opened, 'pull request')} opened and ${t.pr_merged} merged in ${span(s)}.`;
+    rate.textContent = `${compact(s.live.tokens_per_minute)} tokens a minute`;
     draw();
   });
   setInterval(() => {

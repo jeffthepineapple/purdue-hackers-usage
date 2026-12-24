@@ -23,12 +23,6 @@ export function pop(target, text) {
   ], { duration: 1400 });
 }
 
-/** A band of dither crosses the row. */
-export function sweep(row) {
-  if (calm() || !onScreen(row.getBoundingClientRect())) return;
-  once(row, h('span', { class: 'sweep', 'aria-hidden': 'true' }), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 35% 0 35%)' }, { clipPath: 'inset(0 0 0 100%)' }], { duration: 700, easing: 'steps(9)' });
-}
-
 /** Square pixels fly out of `target`. */
 export function burst(target, count) {
   const r = target.getBoundingClientRect();
