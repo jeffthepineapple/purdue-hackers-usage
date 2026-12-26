@@ -48,14 +48,14 @@ export const METRICS = {
 /* ---------- store ---------- */
 
 /** One row per member seen by any ranking, ordered by `by`, with the live and code state folded in. */
-export function buildRows(lists, by, live, log) {
+export function buildRows(lists, by, live, log, range) {
   const key = METRICS[by].key;
   const all = new Map(lists.flat().map((e) => [e.handle, e]));
   const rows = [...all.values()].filter((e) => e[key] > 0).sort((a, b) => b[key] - a[key] || (a.handle < b.handle ? -1 : 1));
   const sum = rows.reduce((s, e) => s + e[key], 0) || 1;
   return rows.map((e, i) => {
     const events = log.filter((x) => x.handle === e.handle);
-    return { ...e, rank: i + 1, by, value: e[key], share: e[key] / sum, ofTop: e[key] / rows[0][key], ahead: rows[i - 1] ?? null,
+    return { ...e, rank: i + 1, by, range, value: e[key], share: e[key] / sum, ofTop: e[key] / rows[0][key], ahead: rows[i - 1] ?? null,
       gap: i ? rows[i - 1][key] - e[key] : 0, live: live?.users.find((u) => u.handle === e.handle) ?? null, events, code: events.find(isCode) ?? null };
   });
 }
@@ -67,7 +67,7 @@ export function createStore() {
   let lists = [];
   let seq = 0;
   const emit = () => {
-    s.rows = buildRows(lists, s.by, s.live, s.log);
+    s.rows = buildRows(lists, s.by, s.live, s.log, s.shown);
     for (const fn of subs) fn(s);
   };
   async function pollLive() {
@@ -199,18 +199,57 @@ export function liveState(store) {
 
 const KINDS = SERIES.map(([k, label]) => [k, label]);
 
-/** The hidden numbers for one member: token split, ratios, and their recent activity. */
-export function detail() {
+const DAYS = { '7d': 7, '30d': 30 }; // "all" has no fixed length, so it gets no daily average
+const gap = (r) => (!r.ahead ? 'In first place' : r.gap ? `${METRICS[r.by].show(r.gap)} to ${r.ahead.handle}` : `Tied with ${r.ahead.handle}`);
+const share = (r) => `${(r.share * 100).toFixed(1)}%`;
+const coded = (r) => (r.coding_s ? duration(r.coding_s) : 'Not tracked');
+const perHour = (n, r, show) => (r.coding_s ? show(n / (r.coding_s / 3600)) : 'Not tracked');
+const tenth = (n) => exact(Math.round(n * 10) / 10);
+
+/* What an open row says depends on what the board is ranked by: [label, value] pairs, and which events count. */
+const VIEWS = {
+  commits: {
+    events: isCode,
+    groups: [
+      ['Commits', [
+        ['Commits', (r) => exact(r.commits)],
+        ['Per day', (r) => DAYS[r.range] && tenth(r.commits / DAYS[r.range])],
+        ['Share of the board', share],
+        ['Behind next rank', gap]]],
+      ['Alongside', [
+        ['Coding time', coded],
+        ['Commits per coding hour', (r) => perHour(r.commits, r, tenth)],
+        ['Tokens', (r) => compact(r.total)],
+        ['Tokens per commit', (r) => (r.commits ? compact(r.total / r.commits) : 'No commits')]]],
+    ],
+  },
+  coding: {
+    events: (e) => e.kind !== 'tokens',
+    groups: [
+      ['Coding time', [
+        ['Coding time', coded],
+        ['Per day', (r) => DAYS[r.range] && duration(Math.round(r.coding_s / DAYS[r.range]))],
+        ['Share of the board', share],
+        ['Behind next rank', gap]]],
+      ['Alongside', [
+        ['Commits', (r) => exact(r.commits)],
+        ['Commits per coding hour', (r) => perHour(r.commits, r, tenth)],
+        ['Tokens', (r) => compact(r.total)],
+        ['Tokens per coding hour', (r) => perHour(r.total, r, compact)]]],
+    ],
+  },
+};
+
+/** The token split and ratios. */
+function tokenView() {
   const bar = h('div', { class: 'split', 'aria-hidden': 'true' }, ...KINDS.map(([k]) => h('i', { class: `k-${k}` })));
   const cells = {};
   const fact = (key, label, swatch) => h('div', {}, swatch && h('i', { class: swatch, 'aria-hidden': 'true' }), h('dt', {}, label), (cells[key] = h('dd', { class: 'n' })));
-  const recent = h('ul', { class: 'recent' });
-  const el = h('div', { class: 'detail' },
+  const sections = [
     h('section', {}, h('h3', {}, 'Token split'), bar, h('dl', { class: 'facts' }, ...KINDS.map(([k, label]) => fact(k, label, `k-${k}`)))),
     h('section', {}, h('h3', {}, 'Ratios'), h('dl', { class: 'facts' },
-      fact('recent', 'Last 15 minutes'), fact('hit', 'Cache hit rate'), fact('perCommit', 'Tokens per commit'), fact('perHour', 'Tokens per coding hour'), fact('commits', 'Commits'), fact('coding', 'Coding time'), fact('gap', 'Behind next rank'))),
-    h('section', {}, h('h3', {}, 'Recent activity'), recent));
-  el.update = (r) => {
+      fact('recent', 'Last 15 minutes'), fact('hit', 'Cache hit rate'), fact('perCommit', 'Tokens per commit'), fact('perHour', 'Tokens per coding hour'), fact('commits', 'Commits'), fact('coding', 'Coding time'), fact('gap', 'Behind next rank')))];
+  const update = (r) => {
     KINDS.forEach(([k], i) => {
       bar.children[i].style.setProperty('--v', (r[k] || 0) / (r.total || 1));
       put(cells[k], exact(r[k]));
@@ -219,11 +258,42 @@ export function detail() {
     const hit = cacheHitRatio(r);
     put(cells.hit, hit == null ? 'No data' : `${(hit * 100).toFixed(1)}%`);
     put(cells.perCommit, r.commits ? compact(r.total / r.commits) : 'No commits');
-    put(cells.perHour, r.coding_s ? compact(r.total / (r.coding_s / 3600)) : 'Not tracked');
+    put(cells.perHour, perHour(r.total, r, compact));
     put(cells.commits, exact(r.commits));
-    put(cells.coding, r.coding_s ? duration(r.coding_s) : 'Not tracked');
-    put(cells.gap, r.ahead ? `${METRICS[r.by].show(r.gap)} to ${r.ahead.handle}` : 'In first place');
-    keyed(recent, r.events.length ? r.events.slice(0, 6) : [{ key: 'none' }], (e) => e.key, (e) => {
+    put(cells.coding, coded(r));
+    put(cells.gap, gap(r));
+  };
+  return { sections, update, events: () => true };
+}
+
+function factView({ groups, events }) {
+  const facts = [];
+  const sections = groups.map(([title, rows]) => h('section', {}, h('h3', {}, title), h('dl', { class: 'facts' }, ...rows.map(([label, read]) => {
+    const cell = h('dd', { class: 'n' });
+    const line = h('div', {}, h('dt', {}, label), cell);
+    facts.push({ line, cell, read });
+    return line;
+  }))));
+  const update = (r) => {
+    for (const { line, cell, read } of facts) {
+      const text = read(r);
+      line.hidden = !text;
+      if (text) put(cell, text);
+    }
+  };
+  return { sections, update, events };
+}
+
+/** The hidden numbers for one member, for the ranking `by`, and their recent activity. */
+export function detail(by) {
+  const view = VIEWS[by] ? factView(VIEWS[by]) : tokenView();
+  const recent = h('ul', { class: 'recent' });
+  const el = h('div', { class: 'detail' }, ...view.sections, h('section', {}, h('h3', {}, 'Recent activity'), recent));
+  el.by = by;
+  el.update = (r) => {
+    view.update(r);
+    const events = r.events.filter(view.events).slice(0, 6);
+    keyed(recent, events.length ? events : [{ key: 'none' }], (e) => e.key, (e) => {
       if (e.key === 'none') return h('li', {}, h('span', { class: 'n' }, 'Quiet'), h('span', {}, 'Nothing recent.'));
       const text = h('span', {});
       const li = h('li', {}, h('time', { class: 'n' }, clock(e.at_ms)), text);
@@ -245,7 +315,10 @@ export function member(head, cls = '') {
     let row;
     let inner;
     const fill = () => {
-      if (!inner) body.append((inner = detail()));
+      if (inner?.by !== row.by) {
+        inner?.remove();
+        body.append((inner = detail(row.by)));
+      }
       inner.update(row);
     };
     box.addEventListener('toggle', () => box.open && fill());
